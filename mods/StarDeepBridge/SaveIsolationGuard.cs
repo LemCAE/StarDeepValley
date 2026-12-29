@@ -11,6 +11,7 @@ namespace StarDeepBridge;
 public sealed class SaveIsolationGuard
 {
     private static string? _redirectedSavesPath;
+    private bool _redirectApplied;
     private readonly BridgeConfig _config;
     private readonly IMonitor _monitor;
 
@@ -54,7 +55,8 @@ public sealed class SaveIsolationGuard
                 harmony.Patch(getAppData, prefix: new HarmonyMethod(typeof(SaveIsolationGuard), nameof(GetAppDataFolderPrefix)));
             }
             _monitor.Log($"Save isolation redirect ACTIVE -> {_redirectedSavesPath} (GetSavesFolder={getSaves != null}, GetAppDataFolder={getAppData != null}).", LogLevel.Info);
-            return true;
+            _redirectApplied = getSaves != null && getAppData != null;
+            return _redirectApplied;
         }
         catch (Exception ex)
         {
@@ -87,10 +89,10 @@ public sealed class SaveIsolationGuard
 
     public bool IsCurrentSaveIsolated(out string reason)
     {
-        if (!_config.PersonalSavesGuard)
+        if (!_config.PersonalSavesGuard || !_redirectApplied)
         {
-            reason = "PersonalSavesGuard disabled in config";
-            return true;
+            reason = "Save guard disabled or Harmony save redirect not installed.";
+            return false;
         }
 
         string? envDir = Environment.GetEnvironmentVariable("STARDEEP_SAVES_DIR");
@@ -105,6 +107,12 @@ public sealed class SaveIsolationGuard
         }
 
         string fullIsolated = Path.GetFullPath(activeDir);
+        string expected = Path.Combine(fullIsolated, "active");
+        if (!string.Equals(Path.GetFullPath(Program.GetSavesFolder()), expected, StringComparison.OrdinalIgnoreCase))
+        {
+            reason = "Effective saves directory differs from the isolated active directory.";
+            return false;
+        }
         string personal = PersonalSavesPath;
 
         if (string.Equals(fullIsolated.TrimEnd('\\', '/'), personal.TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase)

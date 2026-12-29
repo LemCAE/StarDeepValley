@@ -3,7 +3,7 @@
 Models Stardew Valley 1.6 BobberBar vertical track mechanics:
 - Track height: 568 px, bar pos is clamped to [0, 568 - bar_height].
 - Holding button applies upward acceleration; releasing applies downward gravity.
-- Bottom collision bounces softly (speed *= -0.66); top collision zeroes velocity.
+- Both boundaries reflect velocity. Fish motion is an approximation.
 - Fish moves across [0, 532] with mixed / dart / smooth / sink / floater motion types.
 - Catch progress starts at 0.3, increases when fish is inside bar, decays otherwise.
 
@@ -99,7 +99,7 @@ class FishingMicroSimulator:
             bobber_bar_height=bh,
             bobber_bar_speed=0.0,
             distance_from_catching=MIN_PROGRESS_INITIAL,
-            bobber_in_bar=False,
+            bobber_in_bar=max_bar <= start_fish + FISH_HALF_HEIGHT <= TRACK_HEIGHT,
             fish_id=self.config.fish_id,
             fish_name=self.config.fish_id,
             difficulty=self.config.difficulty,
@@ -126,7 +126,7 @@ class FishingMicroSimulator:
         if mt == "smooth":
             distance = self._fish_target - s.bobber_pos
             self._fish_speed += (distance - self._fish_speed) * 0.04
-        elif mt == "sink":
+        elif mt in ("sink", "sinker"):
             self._floater_sink_accel = min(0.08, self._floater_sink_accel + 0.01)
             self._fish_speed += self._floater_sink_accel + (self._fish_target - s.bobber_pos) * 0.015
         elif mt == "floater":
@@ -238,41 +238,75 @@ class FishingMicroSimulator:
 class VectorizedFishingSim:
     """Batch-vectorized fishing simulator for high-throughput offline RL experiments."""
 
-    def __init__(self, num_envs: int = 64, config: FishingConfig | None = None, seed: int = 0) -> None:
+    def __init__(self, num_envs: int = 64, config: FishingConfig | None = None, seed: int = 0,
+                 *, lanes: list[tuple[float, str, int]] | None = None,
+                 bottom_start: bool = False) -> None:
+        """Optional per-lane (difficulty, motion, level). Other mechanics are shared.
+
+        Movement draws are independent of auto-resets. Fixed seed and lane layout
+        therefore give paired fish paths up to the first terminal for each policy.
+        """
         self.num_envs = num_envs
-        self.config = config or FishingConfig()
-        self.rng = np.random.default_rng(seed)
-        self.bar_height = float(self.config.bar_height)
+        self.config = cfg = config or FishingConfig()
+        self.rng, self.reset_rng = np.random.default_rng(seed).spawn(2)
+        self.bottom_start = bottom_start
+        if lanes is None:
+            lanes = [(cfg.difficulty, cfg.motion_type, cfg.fishing_level)] * num_envs
+        if len(lanes) != num_envs:
+            raise ValueError("Expected one configuration per lane")
+        diff, motion, levels = map(np.asarray, zip(*lanes))
+        if not np.isin(motion, ["mixed", "dart", "smooth", "sink", "sinker", "floater"]).all():
+            raise ValueError("Unsupported fish motion")
+        self.bar_height = np.minimum(220., 96. + levels * 8 + 24 * cfg.cork_bobber)
         self.max_bar = TRACK_HEIGHT - self.bar_height
+        dart = motion == "dart"
+        self.retarget_prob = diff * np.where(dart, 1 / 20, 1 / 35) * 0.015
+        self.scale = (diff / 100 + 0.35) * np.where(dart, 1.4, 1.)
+        self.spring = np.where(dart, 0.025, 0.015)
+        self.smooth = motion == "smooth"
+        self.drift = np.where(np.isin(motion, ["sink", "sinker"]), 1., np.where(motion == "floater", -1., 0.))
+        self.speed_cap = 2. + diff / 18.
         self.reset()
 
     def reset(self) -> np.ndarray:
         n = self.num_envs
-        self.bar_pos = np.full(n, self.max_bar, dtype=np.float32)
-        self.bar_speed = np.zeros(n, dtype=np.float32)
-        self.fish_pos = self.rng.uniform(80.0, FISH_MAX_POS - 80.0, size=n).astype(np.float32)
-        self.fish_speed = np.zeros(n, dtype=np.float32)
-        self.fish_target = self.rng.uniform(40.0, FISH_MAX_POS - 40.0, size=n).astype(np.float32)
-        self.progress = np.full(n, MIN_PROGRESS_INITIAL, dtype=np.float32)
+        self.bar_pos = self.max_bar.copy()
+        self.bar_speed = np.zeros(n)
+        self.fish_pos = self.reset_rng.uniform(80., FISH_MAX_POS - 80., size=n)
+        if self.bottom_start:
+            self.fish_pos.fill(508.)
+        self.fish_speed = np.zeros(n)
+        self.fish_target = self.reset_rng.uniform(40., FISH_MAX_POS - 40., size=n)
+        self.progress = np.full(n, MIN_PROGRESS_INITIAL)
         self.ticks = np.zeros(n, dtype=np.int32)
+        self.perfect = np.ones(n, dtype=bool)
         return self._obs()
+
+    def obs6(self) -> np.ndarray:
+        center = self.fish_pos + FISH_HALF_HEIGHT
+        error = center - (self.bar_pos + self.bar_height * 0.5)
+        inside = (center >= self.bar_pos) & (center <= self.bar_pos + self.bar_height)
+        return np.stack([self.fish_pos / FISH_MAX_POS, self.bar_pos / self.max_bar,
+                         self.bar_speed / 10., error / TRACK_HEIGHT, self.progress, inside], axis=1).astype(np.float32)
 
     def _obs(self) -> np.ndarray:
         return np.stack(
             [
                 self.fish_pos / FISH_MAX_POS,
-                self.bar_pos / max(1.0, self.max_bar),
+                self.bar_pos / self.max_bar,
                 self.bar_speed / 10.0,
                 self.progress,
             ],
             axis=1,
-        )
+        ).astype(np.float32)
 
     def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """actions: bool/int array of shape (num_envs,), 1=hold, 0=release."""
         # Update bobber bar kinematics (exact SDV 1.6.15 IL)
         hold = np.asarray(actions, dtype=bool)
-        pull = np.where(hold, self.config.bar_up_accel, self.config.bar_gravity).astype(np.float32)
+        if hold.shape != (self.num_envs,):
+            raise ValueError("Expected one action per lane")
+        pull = np.where(hold, self.config.bar_up_accel, self.config.bar_gravity)
         at_wall = (self.bar_pos == 0.0) | (self.bar_pos == self.max_bar)
         self.bar_speed = np.where(hold & (pull < 0.0) & at_wall, 0.0, self.bar_speed)
 
@@ -291,16 +325,16 @@ class VectorizedFishingSim:
         self.bar_pos = np.where(hit_top, 0.0, self.bar_pos)
         self.bar_speed = np.where(hit_top, self.bar_speed * BAR_BOUNCE_FACTOR, self.bar_speed)
 
-        # Fish update
-        retarget = (np.abs(self.fish_pos - self.fish_target) < 8.0) | (self.rng.random(self.num_envs) < 0.02)
-        new_targets = np.clip(
-            self.fish_pos + self.rng.uniform(-99.0, 99.0, size=self.num_envs) * (self.config.difficulty / 100.0 + 0.35),
-            0.0,
-            FISH_MAX_POS,
-        ).astype(np.float32)
-        self.fish_target = np.where(retarget, new_targets, self.fish_target)
-        self.fish_speed = np.clip((self.fish_speed + (self.fish_target - self.fish_pos) * 0.015) * 0.92, -4.5, 4.5)
-        self.fish_pos = np.clip(self.fish_pos + self.fish_speed, 0.0, FISH_MAX_POS)
+        # Same transition law as the scalar simulator, with fixed draws per lane.
+        offset = self.fish_target - self.fish_pos
+        retarget = (np.abs(offset) < 8.) | (self.rng.random(self.num_envs) < self.retarget_prob)
+        delta = self.rng.uniform(-99., 99., size=self.num_envs) * self.scale
+        self.fish_target = np.where(retarget, np.clip(self.fish_pos + delta, 0., FISH_MAX_POS), self.fish_target)
+        offset = self.fish_target - self.fish_pos
+        drift = self.drift * np.minimum(0.08, (self.ticks + 1) * 0.01)
+        accel = np.where(self.smooth, (offset - self.fish_speed) * 0.04, self.spring * offset + drift)
+        self.fish_speed = np.clip((self.fish_speed + accel) * 0.92, -self.speed_cap, self.speed_cap)
+        self.fish_pos = np.clip(self.fish_pos + self.fish_speed, 0., FISH_MAX_POS)
 
         fish_center = self.fish_pos + FISH_HALF_HEIGHT
         in_bar = (fish_center >= self.bar_pos) & (fish_center <= self.bar_pos + self.bar_height)
@@ -315,18 +349,22 @@ class VectorizedFishingSim:
 
         won = self.progress >= 1.0
         lost = self.progress <= 0.0
-        truncated = self.ticks >= self.config.max_ticks
+        self.perfect &= in_bar
+        truncated = (self.ticks >= self.config.max_ticks) & ~(won | lost)
+        self.last_caught = won
+        self.last_in_bar = in_bar
         done = won | lost | truncated
-        rewards = (self.progress - prev_prog) * 10.0 + np.where(won, 5.0, 0.0) - np.where(lost, 5.0, 0.0)
+        rewards = (self.progress - prev_prog) * 10.0 + np.where(won, 5.0 + 2.0 * self.perfect, 0.0) - np.where(lost, 5.0, 0.0)
 
         # Auto-reset finished lanes
         if np.any(done):
             idx = np.where(done)[0]
-            self.bar_pos[idx] = self.max_bar
+            self.bar_pos[idx] = self.max_bar[idx]
+            self.perfect[idx] = True
             self.bar_speed[idx] = 0.0
-            self.fish_pos[idx] = self.rng.uniform(80.0, FISH_MAX_POS - 80.0, size=len(idx)).astype(np.float32)
+            self.fish_pos[idx] = 508. if self.bottom_start else self.reset_rng.uniform(80., FISH_MAX_POS - 80., size=len(idx))
             self.fish_speed[idx] = 0.0
-            self.fish_target[idx] = self.rng.uniform(40.0, FISH_MAX_POS - 40.0, size=len(idx)).astype(np.float32)
+            self.fish_target[idx] = self.reset_rng.uniform(40., FISH_MAX_POS - 40., size=len(idx))
             self.progress[idx] = MIN_PROGRESS_INITIAL
             self.ticks[idx] = 0
 

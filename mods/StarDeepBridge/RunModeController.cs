@@ -185,15 +185,17 @@ public sealed class RunModeController
 
         try
         {
+            // Opt-in headless Step still gates each logic tick at FixedStep.
+            bool uncapped = _mode == "turbo" || (_mode == "step" && _skipDrawEveryN < 0);
             if (Game1.game1 != null)
             {
-                Game1.game1.IsFixedTimeStep = _mode != "turbo";
-                if (_mode != "turbo")
+                Game1.game1.IsFixedTimeStep = !uncapped;
+                if (!uncapped)
                     Game1.game1.TargetElapsedTime = FixedStep;
             }
             if (Game1.graphics != null)
             {
-                if (_mode == "turbo")
+                if (uncapped)
                 {
                     if (!_vsyncOverridden)
                     {
@@ -321,6 +323,11 @@ public sealed class RunModeController
 
         if (ctrl._paused)
         {
+            if (ctrl._mode == "step" && ctrl._skipDrawEveryN < 0 && GameRunner.instance != null)
+            {
+                GameRunner.instance.SuppressDraw();
+                Interlocked.Increment(ref ctrl._skippedFramesTotal);
+            }
             if (ctrl._stepExecutedThisFrame)
             {
                 ctrl._stepExecutedThisFrame = false;

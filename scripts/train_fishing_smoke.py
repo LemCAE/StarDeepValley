@@ -71,7 +71,7 @@ def collect_expert_dataset(out_path: Path, episodes: int = 24, seed: int = 100) 
         for ep in range(episodes):
             diff = 25.0 + (ep % 6) * 10.0
             lvl = ep % 5
-            sim = FishingMicroSimulator(FishingConfig(difficulty=diff, fishing_level=lvl), seed=seed + ep)
+            sim = FishingMicroSimulator(FishingConfig(difficulty=diff, fishing_level=lvl, max_ticks=1200), seed=seed + ep)
             expert.reset()
             for t in range(1200):
                 st = GameState(tick=t, observation_scope=ObservationScope.FISHING, fishing=sim.state.model_copy(deep=True))

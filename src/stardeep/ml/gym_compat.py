@@ -44,21 +44,7 @@ class GymVectorFishingEnv:
         self.single_action_space = spaces.Discrete(2)
 
     def _obs6(self) -> np.ndarray:
-        s = self.sim
-        bar_center = s.bar_pos + 0.5 * s.bar_height
-        fish_center = s.fish_pos + 18.0
-        in_bar = ((fish_center >= s.bar_pos) & (fish_center <= s.bar_pos + s.bar_height)).astype(np.float32)
-        return np.stack(
-            [
-                s.fish_pos / 532.0,
-                s.bar_pos / max(1.0, s.max_bar),
-                s.bar_speed / 10.0,
-                (fish_center - bar_center) / 568.0,
-                s.progress,
-                in_bar,
-            ],
-            axis=1,
-        ).astype(np.float32)
+        return self.sim.obs6()
 
     def reset(self) -> np.ndarray:
         self.sim.reset()

@@ -299,7 +299,7 @@ class GameState(BaseModel):
     def project(self, scope: ObservationScope) -> "GameState":
         """Return a scoped copy so models only receive what they need."""
         if scope == ObservationScope.FULL:
-            return self.model_copy(update={"observation_scope": scope}, deep=True)
+            return self.model_copy(update={"observation_scope": scope, "metadata": sanitize_dict_for_agent(self.metadata)}, deep=True)
 
         data: dict[str, Any] = {
             "schema_version": self.schema_version,

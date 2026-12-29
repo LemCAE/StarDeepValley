@@ -84,10 +84,22 @@ class RealStardewEnv(StarDeepEnv):
         prev_state = self._last_state or self.observe()
         self.client.recent_events.clear()
         result = self.client.submit_action(action)
+        # MockBridge advances inside submit_action. SMAPI queues inputs only.
+        gated = prev_state.paused and not self.client.bridge_info.get("is_mock")
+        if gated:
+            self.client.step_ticks(action.repeat_ticks)
+        deadline = time.monotonic() + self.client.timeout
         next_state = self.client.get_state(self.scope)
+        target = prev_state.tick + (action.repeat_ticks if gated else 1)
+        while next_state.tick < target:
+            if time.monotonic() >= deadline:
+                raise TimeoutError(f"Bridge stalled at tick {next_state.tick}, expected {target}")
+            next_state = self.client.get_state(self.scope)
+        if gated and next_state.tick != target:
+            raise RuntimeError(f"Step drift: expected {target}, observed {next_state.tick}")
         events = [e.model_dump(mode="json") for e in self.client.recent_events]
 
-        duration_ticks = max(1, result.ticks_elapsed)
+        duration_ticks = next_state.tick - prev_state.tick
         reward, components = self.reward_calculator.compute(
             prev_state,
             next_state,
@@ -111,7 +123,7 @@ class RealStardewEnv(StarDeepEnv):
         self.eval_metrics.fish_caught += sum(1 for e in events if e.get("event_type") == "fish_caught")
 
         terminated = bool(prev_state.fishing and prev_state.fishing.reeling and (not next_state.fishing or not next_state.fishing.reeling))
-        truncated = self._step_index >= self.max_steps
+        truncated = not terminated and self._step_index >= self.max_steps
 
         if self.recorder is not None:
             self.recorder.record(

@@ -249,6 +249,11 @@ class MockBridgeServer:
                 elif action.action_type == "use_tool":
                     self._state.player.stamina = max(0.0, self._state.player.stamina - 2.0)
                     self._advance_ticks(action.repeat_ticks)
+                else:
+                    return ProtocolResponse(
+                        request_id=req.request_id, ok=False, error_code="UNKNOWN_ACTION",
+                        error_message=f"Mock does not implement {action.action_type}",
+                    )
                 res = ActionResult(
                     action_id=action.action_id,
                     ok=True,

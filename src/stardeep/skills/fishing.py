@@ -53,7 +53,7 @@ class BaseFishingSkill(Skill):
             self._last_progress = f.distance_from_catching
             return False, False, ""
         if self._saw_reeling and (f is None or not f.reeling):
-            caught = self._last_progress >= 0.85 or (f is not None and f.distance_from_catching >= 1.0)
+            caught = self._last_progress >= 1.0 or (f is not None and f.distance_from_catching >= 1.0)
             return True, caught, ("fish_caught" if caught else "fish_escaped")
         return False, False, ""
 

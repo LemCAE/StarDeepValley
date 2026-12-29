@@ -307,6 +307,11 @@ public sealed class ModEntry : Mod
                 int fishingLevel = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("fishing_level", out var lvEl) && lvEl.TryGetInt32(out int lv) ? Math.Clamp(lv, 0, 10) : -1;
                 if (fishingLevel >= 0)
                     Game1.player.fishingLevel.Value = fishingLevel;
+                // Only the isolated calibration harness may simulate an existing catch.
+                // An empty collection grants first-catch protection (no progress loss).
+                if (p.TryGetProperty("post_tutorial", out var post) && post.GetBoolean()
+                    && Game1.player.fishCaught.Length == 0)
+                    Game1.player.fishCaught["(O)142"] = new[] { 1, 15 };
                 var bar = new StardewValley.Menus.BobberBar(fishId, fishSize, false, new List<string>(), "", false, "", false);
                 Game1.activeClickableMenu = bar;
                 return new ProtocolResponse
@@ -316,6 +321,7 @@ public sealed class ModEntry : Mod
                     Payload = new Dictionary<string, object?>
                     {
                         ["opened"] = true,
+                        ["post_tutorial"] = Game1.player.fishCaught.Length > 0,
                         ["fish_id"] = fishId,
                         ["fish_size"] = fishSize,
                         ["fishing_level"] = Game1.player.FishingLevel,

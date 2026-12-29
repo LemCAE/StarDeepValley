@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 
 from stardeep.env.base import StarDeepEnv, TimeGranularity
-from stardeep.protocol import FishingState, GameState, ObservationScope
+from stardeep.protocol import AgentAction, FishingState, GameState, ObservationScope
 from stardeep.sim import FarmMacroSimulator, FishingConfig, FishingMicroSimulator, MacroFarmState
 
 
@@ -39,8 +39,12 @@ class FishingMicroEnv(StarDeepEnv):
     def get_action_mask(self) -> np.ndarray:
         return np.array([1, 1], dtype=np.int8)  # [release, hold]
 
-    def step(self, action: int | bool | dict[str, Any]) -> tuple[GameState, float, bool, bool, dict[str, Any]]:
-        if isinstance(action, dict):
+    def step(self, action: int | bool | dict[str, Any] | AgentAction) -> tuple[GameState, float, bool, bool, dict[str, Any]]:
+        if isinstance(action, AgentAction):
+            if action.action_type != "hold_reel" or action.repeat_ticks != 1:
+                raise ValueError("FishingMicroEnv expects a one-tick hold_reel action")
+            hold = bool(action.params["hold"])
+        elif isinstance(action, dict):
             hold = bool(action.get("hold", False))
         else:
             hold = bool(action)
