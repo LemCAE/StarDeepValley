@@ -1,0 +1,10 @@
+{
+  "Name": "StarDeepBridge",
+  "Author": "StarDeep Valley",
+  "Version": "0.1.0",
+  "Description": "Versioned local TCP/NDJSON bridge, layered state extractor, legal action executor, and run-mode controller for StarDeep Valley ML research.",
+  "UniqueID": "StarDeepValley.Bridge",
+  "EntryDll": "StarDeepBridge.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}

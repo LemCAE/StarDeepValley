@@ -1,0 +1,305 @@
+using HarmonyLib;
+using Microsoft.Xna.Framework;
+using StardewModdingAPI;
+using StardewValley;
+
+namespace StarDeepBridge;
+
+/// <summary>
+/// Controls Realtime, Step, FastForward, and Turbo execution modes.
+/// Uses fixed dt (1/60s) sub-stepping to preserve game physics and RNG sequence.
+/// </summary>
+public sealed class RunModeController
+{
+    private static RunModeController? _instance;
+    private readonly IMonitor _monitor;
+    private readonly BridgeConfig _config;
+    private Harmony? _harmony;
+    private Action? _onPausedPump;
+
+    private string _mode = "realtime";
+    private int _speedMultiplier = 1;
+    private int _skipDrawEveryN = 0; // 0 = draw all, >0 = draw 1 in N frames, -1 = skip all
+    private bool _paused = false;
+    private int _pendingSteps = 0;
+    private bool _inSubStep = false;
+    private bool _inDrawSkip = false;
+    private long _drawCounter = 0;
+    private long _logicTicksTotal = 0;
+    private long _drawnFramesTotal = 0;
+    private long _skippedFramesTotal = 0;
+    private DateTime _metricsStartUtc = DateTime.UtcNow;
+    private long _metricsStartTicks = 0;
+
+    private static readonly TimeSpan FixedStep = TimeSpan.FromTicks(166_667); // ~16.6667ms (60 TPS)
+
+    public RunModeController(BridgeConfig config, IMonitor monitor)
+    {
+        _config = config;
+        _monitor = monitor;
+        _instance = this;
+        SetMode(config.DefaultMode, config.SpeedMultiplier, config.SkipDrawEveryN);
+    }
+
+    public string Mode => _mode;
+    public int SpeedMultiplier => _speedMultiplier;
+    public int SkipDrawEveryN => _skipDrawEveryN;
+    public bool Paused => _paused;
+    public int PendingSteps => _pendingSteps;
+    public long LogicTicksTotal => _logicTicksTotal;
+    public long DrawnFramesTotal => _drawnFramesTotal;
+    public long SkippedFramesTotal => _skippedFramesTotal;
+    public bool HarmonyApplied { get; private set; }
+
+    public void SetPausedPump(Action callback) => _onPausedPump = callback;
+
+    public void ApplyHarmonyPatches(string harmonyId)
+    {
+        if (!_config.EnableHarmonyPatches)
+        {
+            _monitor.Log("Harmony patches disabled via config; Step/Turbo Draw skipping will be limited.", LogLevel.Info);
+            return;
+        }
+
+        try
+        {
+            _harmony = new Harmony(harmonyId);
+            var updateMethod = AccessTools.Method(typeof(Game1), "_update", new[] { typeof(GameTime) });
+            var drawMethod = AccessTools.Method(typeof(Game1), "_draw", new[] { typeof(GameTime), typeof(Microsoft.Xna.Framework.Graphics.RenderTarget2D) });
+
+            if (updateMethod != null)
+            {
+                _harmony.Patch(
+                    updateMethod,
+                    prefix: new HarmonyMethod(typeof(RunModeController), nameof(UpdatePrefix)),
+                    postfix: new HarmonyMethod(typeof(RunModeController), nameof(UpdatePostfix))
+                );
+            }
+            else
+            {
+                _monitor.Log("Could not locate Game1._update(GameTime); Step gating unavailable.", LogLevel.Warn);
+            }
+
+            if (drawMethod != null)
+            {
+                _harmony.Patch(
+                    drawMethod,
+                    prefix: new HarmonyMethod(typeof(RunModeController), nameof(DrawPrefix))
+                );
+            }
+            else
+            {
+                _monitor.Log("Could not locate Game1._draw; Turbo draw-skipping unavailable.", LogLevel.Warn);
+            }
+
+            HarmonyApplied = updateMethod != null;
+            _monitor.Log($"Harmony patches applied (update={updateMethod != null}, draw={drawMethod != null}).", LogLevel.Info);
+        }
+        catch (Exception ex)
+        {
+            HarmonyApplied = false;
+            _monitor.Log($"Failed to apply Harmony patches: {ex}", LogLevel.Error);
+        }
+    }
+
+    public void SetMode(string mode, int speedMultiplier = 1, int skipDrawEveryN = 0)
+    {
+        string normalized = mode.Trim().ToLowerInvariant();
+        if (normalized is not ("realtime" or "step" or "fast_forward" or "turbo"))
+            normalized = "realtime";
+
+        _mode = normalized;
+        _speedMultiplier = Math.Clamp(speedMultiplier, 1, 60);
+        _skipDrawEveryN = skipDrawEveryN;
+
+        if (_mode == "step")
+        {
+            _paused = true;
+            _pendingSteps = 0;
+        }
+        else if (_mode == "realtime")
+        {
+            _paused = false;
+            _speedMultiplier = 1;
+            _skipDrawEveryN = 0;
+        }
+        else if (_mode == "turbo" && _skipDrawEveryN == 0)
+        {
+            _skipDrawEveryN = 10; // default draw 1 in 10 frames in turbo
+            if (_speedMultiplier < 4)
+                _speedMultiplier = 4;
+            _paused = false;
+        }
+        else if (_mode == "fast_forward")
+        {
+            _paused = false;
+            if (_speedMultiplier < 2)
+                _speedMultiplier = 2;
+        }
+
+        try
+        {
+            if (Game1.game1 != null)
+            {
+                Game1.game1.IsFixedTimeStep = _mode != "turbo";
+                if (_mode != "turbo")
+                    Game1.game1.TargetElapsedTime = FixedStep;
+            }
+        }
+        catch (Exception ex)
+        {
+            _monitor.Log($"Unable to adjust MonoGame timing: {ex.Message}", LogLevel.Trace);
+        }
+
+        ResetThroughputWindow();
+    }
+
+    public void Pause()
+    {
+        _paused = true;
+        _pendingSteps = 0;
+    }
+
+    public void Resume()
+    {
+        _paused = false;
+    }
+
+    public void RequestSteps(int count)
+    {
+        int clamped = Math.Clamp(count, 1, 600);
+        Interlocked.Add(ref _pendingSteps, clamped);
+    }
+
+    public void OnLogicTick()
+    {
+        Interlocked.Increment(ref _logicTicksTotal);
+    }
+
+    public void ResetThroughputWindow()
+    {
+        _metricsStartUtc = DateTime.UtcNow;
+        _metricsStartTicks = _logicTicksTotal;
+    }
+
+    public Dictionary<string, object?> GetMetrics()
+    {
+        double elapsedSec = Math.Max((DateTime.UtcNow - _metricsStartUtc).TotalSeconds, 0.001);
+        long ticksDelta = _logicTicksTotal - _metricsStartTicks;
+        double tps = ticksDelta / elapsedSec;
+        return new Dictionary<string, object?>
+        {
+            ["mode"] = _mode,
+            ["paused"] = _paused,
+            ["pending_steps"] = _pendingSteps,
+            ["speed_multiplier"] = _speedMultiplier,
+            ["skip_draw_every_n"] = _skipDrawEveryN,
+            ["harmony_applied"] = HarmonyApplied,
+            ["logic_ticks_total"] = _logicTicksTotal,
+            ["drawn_frames_total"] = _drawnFramesTotal,
+            ["skipped_frames_total"] = _skippedFramesTotal,
+            ["ticks_per_second"] = Math.Round(tps, 2),
+            ["window_seconds"] = Math.Round(elapsedSec, 2),
+            ["memory_mb"] = Math.Round(Environment.WorkingSet / (1024.0 * 1024.0), 1),
+        };
+    }
+
+    private static bool UpdatePrefix(Game1 __instance, ref GameTime gameTime)
+    {
+        var ctrl = _instance;
+        if (ctrl == null || ctrl._inSubStep || !Context.IsWorldReady)
+            return true;
+
+        if (ctrl._paused)
+        {
+            // Keep processing bridge requests on the main thread even while game ticks are gated.
+            ctrl._onPausedPump?.Invoke();
+            if (ctrl._pendingSteps > 0)
+            {
+                Interlocked.Decrement(ref ctrl._pendingSteps);
+                gameTime = new GameTime(gameTime.TotalGameTime, FixedStep);
+                return true;
+            }
+            return false;
+        }
+
+        if (ctrl._mode is "fast_forward" or "turbo")
+        {
+            gameTime = new GameTime(gameTime.TotalGameTime, FixedStep);
+        }
+        return true;
+    }
+
+    private static void UpdatePostfix(Game1 __instance, GameTime gameTime)
+    {
+        var ctrl = _instance;
+        if (ctrl == null || ctrl._inSubStep || ctrl._paused || !Context.IsWorldReady)
+            return;
+
+        ctrl.OnLogicTick();
+
+        if (ctrl._mode is not ("fast_forward" or "turbo") || ctrl._speedMultiplier <= 1)
+            return;
+
+        // Run (speedMultiplier - 1) additional fixed-dt logic ticks inside the same frame.
+        ctrl._inSubStep = true;
+        try
+        {
+            var updateMethod = AccessTools.Method(typeof(Game1), "_update", new[] { typeof(GameTime) });
+            if (updateMethod == null) return;
+
+            var total = gameTime.TotalGameTime;
+            for (int i = 1; i < ctrl._speedMultiplier; i++)
+            {
+                total += FixedStep;
+                var subGameTime = new GameTime(total, FixedStep);
+                updateMethod.Invoke(__instance, new object[] { subGameTime });
+                ctrl.OnLogicTick();
+            }
+        }
+        catch (Exception ex)
+        {
+            ctrl._monitor.Log($"FastForward sub-step error (falling back to 1x): {ex.Message}", LogLevel.Warn);
+            ctrl.SetMode("realtime", 1, 0);
+        }
+        finally
+        {
+            ctrl._inSubStep = false;
+        }
+    }
+
+    private static bool DrawPrefix()
+    {
+        var ctrl = _instance;
+        if (ctrl == null || ctrl._inDrawSkip || !Context.IsWorldReady)
+            return true;
+
+        // Always render when a menu/title is active if skipDrawEveryN > 0 to avoid lazy init issues.
+        if (ctrl._skipDrawEveryN == 0)
+        {
+            Interlocked.Increment(ref ctrl._drawnFramesTotal);
+            return true;
+        }
+
+        if (ctrl._skipDrawEveryN < 0)
+        {
+            if (Game1.activeClickableMenu == null)
+            {
+                Interlocked.Increment(ref ctrl._skippedFramesTotal);
+                return false;
+            }
+            Interlocked.Increment(ref ctrl._drawnFramesTotal);
+            return true;
+        }
+
+        long idx = Interlocked.Increment(ref ctrl._drawCounter);
+        if (idx % ctrl._skipDrawEveryN == 0 || Game1.activeClickableMenu != null)
+        {
+            Interlocked.Increment(ref ctrl._drawnFramesTotal);
+            return true;
+        }
+
+        Interlocked.Increment(ref ctrl._skippedFramesTotal);
+        return false;
+    }
+}
