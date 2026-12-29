@@ -17,6 +17,7 @@ mods/**/obj/
 
 # Runtime data & local saves (never commit real saves or large trajectories)
 data/saves/
+data/mods_minimal/
 data/trajectories/*.jsonl
 data/trajectories/*.parquet
 data/experiments/*.db

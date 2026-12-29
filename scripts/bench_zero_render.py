@@ -82,21 +82,21 @@ def main() -> None:
         print("=== Foreground (normal window) ===", flush=True)
         for args in (
             ("realtime_1x_draw", RunMode.REALTIME, 1, 0),
-            ("turbo_16x_with_draw", RunMode.TURBO, 16, 0),
+            ("turbo_16x_skip10", RunMode.TURBO, 16, 10),
             ("turbo_16x_zero_render", RunMode.TURBO, 16, -1),
             ("turbo_64x_zero_render", RunMode.TURBO, 64, -1),
             ("turbo_128x_zero_render", RunMode.TURBO, 128, -1),
             ("turbo_256x_zero_render", RunMode.TURBO, 256, -1),
+            ("turbo_512x_zero_render", RunMode.TURBO, 512, -1),
         ):
             measure(c, *args)
 
         print("\n=== Minimized / Unfocused (background) ===", flush=True)
         minimize_game()
         for args in (
-            ("min_turbo_16x_with_draw", RunMode.TURBO, 16, 0),
-            ("min_turbo_16x_zero", RunMode.TURBO, 16, -1),
             ("min_turbo_64x_zero", RunMode.TURBO, 64, -1),
             ("min_turbo_256x_zero", RunMode.TURBO, 256, -1),
+            ("min_turbo_512x_zero", RunMode.TURBO, 512, -1),
         ):
             measure(c, *args)
 

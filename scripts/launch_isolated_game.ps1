@@ -6,7 +6,8 @@
 param(
     [string]$GamePath = "D:\Steam\steamapps\common\Stardew Valley",
     [string]$IsolatedRoot = "D:\Project\StarDeepValley\data\saves\stardeep_experiments",
-    [string]$ModsPath = "",
+    [string]$ModsPath = "D:\Project\StarDeepValley\data\mods_minimal",
+    [switch]$UsePersonalMods,
     [switch]$NoWindow
 )
 
@@ -20,15 +21,26 @@ if (-not (Test-Path $smapiExe)) {
     throw "SMAPI executable not found: $smapiExe"
 }
 
+$effectiveModsPath = ""
+if (-not $UsePersonalMods) {
+    & (Join-Path $PSScriptRoot "prepare_minimal_mods.ps1") -TargetRoot $ModsPath
+    $effectiveModsPath = $ModsPath
+}
+
 Write-Host "[StarDeep] STARDEEP_SAVES_DIR : $IsolatedRoot"
 Write-Host "[StarDeep] Redirected Saves   : $IsolatedActive (via Harmony)"
+if ($effectiveModsPath) {
+    Write-Host "[StarDeep] Minimal Mods Path  : $effectiveModsPath (StarDeepBridge only)"
+} else {
+    Write-Host "[StarDeep] Mods Path          : Personal Mods folder"
+}
 Write-Host "[StarDeep] Personal saves will NOT be modified."
 
 $env:STARDEEP_SAVES_DIR = $IsolatedRoot
 
 $argsList = @()
-if ($ModsPath) {
-    $argsList += @("--mods-path", $ModsPath)
+if ($effectiveModsPath) {
+    $argsList += @("--mods-path", $effectiveModsPath)
 }
 
 if ($NoWindow) {

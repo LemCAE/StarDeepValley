@@ -144,6 +144,18 @@ GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，�
 
 *\*说明：`SetMode("turbo", 16, 0)` 在代码内自动规范化为 `skip=10`（每 10 帧绘制 1 帧）。对比 10% 绘制与 0 绘制：16x 下无渲染前台快 +2.5%、后台快 +10.7%；当子步提至 128x–256x 后，单实例已达 **~22.4k–23.1k TPS CPU 逻辑瓶颈**（`Game1._update` 与其他 14 个 SMAPI Mods 的 tick 开销）。*
 
+### 2.9 精简 Mods 目录对比（`--mods-path data/mods_minimal`，仅加载 `StarDeepBridge`）
+
+新增 [prepare_minimal_mods.ps1](file:///d:/Project/StarDeepValley/scripts/prepare_minimal_mods.ps1)，并将 [launch_isolated_game.ps1](file:///d:/Project/StarDeepValley/scripts/launch_isolated_game.ps1) 默认切换为仅加载 `StarDeepBridge`（不改动个人 `Mods/` 目录，需加载个人 Mods 时加 `-UsePersonalMods`）。实测对比（`FarmHouse`，每档 2.0s）：
+
+- **内存占用**：SMAPI WorkingSet 从 `~1,125 MB`（15 Mods）降至 **`905.7 MB`**（1 Mod，每实例省 ~220 MB）。
+- **吞吐量（单 Mod，真·无渲染）**：
+  - `turbo` 16x `skip=10`：`15,560.3 TPS`（259.3×）
+  - `turbo` 16x 无渲染：**`18,839.9 TPS`（314.0×）**（比 10% 绘制快 **+21.1%**）
+  - **`turbo` 64x 无渲染（推荐甜点）**：**`24,565.5 TPS`（409.4×）**（前台峰值，比 15 Mods 峰值提升 +9.7%，且命令队列每 ~2.6 ms 排空一次，响应更灵敏）
+  - `turbo` 128x / 256x / 512x 无渲染：`23,890.3` / `22,685.2` / `21,736.2 TPS`
+  - **后台最小化（`active=False`）**：64x **`22,223.5 TPS`（370.4×）**，256x **`22,538.0 TPS`（375.6×）**，512x **`23,946.0 TPS`（399.1×）**
+
 ## 3. 开发过程中发现并修复的问题
 
 1. **`protocol/__init__.py` 漏导 `FishingState` / `FarmState`** → 已补齐导出。
