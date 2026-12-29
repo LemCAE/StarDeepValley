@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>StarDeep Valley — Monitor v0.1</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #11161c; color: #e6edf3; margin: 0; padding: 20px; }
+    header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #2d3748; padding-bottom: 12px; margin-bottom: 16px; }
+    nav span { display: inline-block; margin-right: 10px; padding: 4px 10px; border-radius: 6px; font-size: 12px; background: #1f2937; color: #94a3b8; }
+    nav span.active { background: #1d4ed8; color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; }
+    .card { background: #18202a; border: 1px solid #2b3645; border-radius: 8px; padding: 14px; }
+    h2 { margin: 0 0 10px 0; font-size: 15px; color: #93c5fd; }
+    button { background: #2563eb; color: #fff; border: none; border-radius: 6px; padding: 6px 12px; margin-right: 6px; cursor: pointer; font-size: 13px; }
+    button.warn { background: #b45309; }
+    button:hover { opacity: 0.9; }
+    pre { background: #0d1117; padding: 10px; border-radius: 6px; overflow: auto; max-height: 260px; font-size: 12px; margin: 0; }
+    .meta { font-size: 12px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <strong>StarDeep Valley Monitor</strong>
+      <span class="meta">v0.1.0 (Phase 0 Observability)</span>
+    </div>
+    <nav id="nav-modules"></nav>
+  </header>
+
+  <div class="card" style="margin-bottom:14px;">
+    <h2>控制 / 人工接管</h2>
+    <button onclick="sendCmd('pause')">暂停</button>
+    <button onclick="sendCmd('resume')">继续</button>
+    <button class="warn" onclick="sendCmd('manual_on')">开启人工接管</button>
+    <button onclick="sendCmd('manual_off')">恢复自动策略</button>
+    <button class="warn" onclick="sendCmd('interrupt')">中断当前任务</button>
+    <span id="ctrl-status" class="meta"></span>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Agent Runtime / 任务与技能</h2>
+      <pre id="runtime-json">加载中...</pre>
+    </div>
+    <div class="card">
+      <h2>实时游戏状态</h2>
+      <pre id="state-json">加载中...</pre>
+    </div>
+    <div class="card">
+      <h2>吞吐量与资源基准</h2>
+      <pre id="bench-json">暂无数据</pre>
+    </div>
+    <div class="card">
+      <h2>动作与事件日志</h2>
+      <pre id="logs-json">暂无日志</pre>
+    </div>
+    <div class="card" style="grid-column: 1 / -1;">
+      <h2>轨迹记录与回放摘要</h2>
+      <pre id="traj-json">加载中...</pre>
+    </div>
+  </div>
+
+  <script>
+    async function sendCmd(command) {
+      const r = await fetch('/api/control', {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({command})
+      });
+      const d = await r.json();
+      document.getElementById('ctrl-status').textContent = '最近命令: ' + d.command + ' (' + (d.ok ? 'OK' : 'ERR') + ')';
+      refresh();
+    }
+    async function refresh() {
+      const [status, logs, trajs] = await Promise.all([
+        fetch('/api/status').then(r => r.json()),
+        fetch('/api/logs').then(r => r.json()),
+        fetch('/api/trajectories').then(r => r.json()),
+      ]);
+      const nav = document.getElementById('nav-modules');
+      nav.innerHTML = status.modules.map(m =>
+        `<span class="${m.status === 'phase0_ready' ? 'active' : ''}" title="${m.status}">${m.name}</span>`
+      ).join('');
+      document.getElementById('runtime-json').textContent = JSON.stringify(status.runtime, null, 2);
+      document.getElementById('state-json').textContent = JSON.stringify(status.game_state, null, 2);
+      document.getElementById('bench-json').textContent = JSON.stringify(status.benchmark, null, 2);
+      document.getElementById('logs-json').textContent = JSON.stringify(logs.logs, null, 2);
+      document.getElementById('traj-json').textContent = JSON.stringify(trajs.trajectories, null, 2);
+    }
+    refresh();
+    setInterval(refresh, 2500);
+  </script>
+</body>
+</html>
