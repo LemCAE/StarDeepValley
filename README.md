@@ -2,6 +2,8 @@
 
 以《星露谷物语》（Stardew Valley 1.6.15 / SMAPI 4.5.2）为实验环境的机器学习与分层智能体研究平台。
 
+当前进入 Phase 1。先读[研究路线与实验索引](docs/RESEARCH.md)和[接管审查及 F01–F06 结果](docs/reports/PHASE1_FISHING.md)。原 Phase 0.5 的 6/6 来自新档首钓场景，普通难度见 F04。F05 校准了接触判据，整局模拟与真机仍有明显差距。
+
 核心原则：
 - 学习型智能体为核心，规则策略作为知识引导、专家示范与性能基线。
 - 核心系统**完全不依赖 LLM 或外部 API**，本地低成本运行、实验可复现。
@@ -46,11 +48,11 @@ StarDeepValley/
 
 ### 1. 环境准备
 
-使用本机 Python 3.14/3.13（项目仅依赖 `numpy`、`pydantic`、`PyYAML`、`orjson`；监控面板可选 `fastapi`、`uvicorn`）。
+本机优先使用已有 Python 3.13 虚拟环境。完整测试还需要 PyTorch、Gymnasium、pytest、FastAPI 和 httpx。首轮训练使用 CPU，复现步骤见 [Phase 1 报告](docs/reports/PHASE1_FISHING.md)。
 
 ```powershell
-$env:PYTHONPATH = "d:\Project\StarDeepValley\src"
-python -m unittest discover -s tests -v
+.\.venv\Scripts\Activate.ps1
+python -m pytest -q
 ```
 
 ### 2. 运行端到端演示（不依赖游戏启动）
@@ -74,7 +76,7 @@ python scripts/run_monitor.py
 dotnet build mods/StarDeepBridge/StarDeepBridge.csproj -c Release -p:GamePath="D:\Steam\steamapps\common\Stardew Valley"
 ```
 
-使用独立实验存档目录启动（详见 [docs/ENVIRONMENT_AND_PLAN.md](docs/ENVIRONMENT_AND_PLAN.md)）。
+首轮真机实验由 `scripts/phase1_live.py` 自行建立隔离目录、核验路径并启动单 Mod 实例。不要将个人 Mods 或存档目录传入训练脚本。
 
 ## 文档导航
 
