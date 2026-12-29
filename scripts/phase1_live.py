@@ -144,10 +144,13 @@ def main():
     parser.add_argument("session")
     parser.add_argument("--run")
     parser.add_argument("--search", choices=["cem2", "cem3", "bc_cem3"])
-    parser.add_argument("--calibration", action="store_true", help="F05 independent physics check")
+    experiments = parser.add_mutually_exclusive_group()
+    experiments.add_argument("--calibration", action="store_true", help="F05 independent physics check")
+    experiments.add_argument("--motion", action="store_true", help="F07 independent motion check")
     args = parser.parse_args()
     if (not args.session.isidentifier() or bool(args.run) != bool(args.search)
-            or (args.run and not args.run.isidentifier()) or (args.calibration and not args.run)):
+            or (args.run and not args.run.isidentifier()) or (args.calibration and not args.run)
+            or (args.motion and args.search != "cem3")):
         parser.error("Use a new session ID and either both --run and --search or neither")
     torch.set_num_threads(1)
     folder = RUNS / args.session
@@ -155,7 +158,7 @@ def main():
     policies = {"pd": None}
     if args.run:
         mids = {"smoke": SMOKE, **{m: model_id(args.run, m, 11) for m in ("bc6", args.search)}}
-        if args.calibration:
+        if args.calibration or args.motion:
             mids = {args.search: mids[args.search]}
         (folder / "models.json").write_text(json.dumps(mids))
         policies.update({m: load_policy(m, mid) for m, mid in mids.items()})
@@ -166,7 +169,9 @@ def main():
         order = list(policies)
         index = 1
         fish, levels, blocks = ["145"], [0], 1
-        if args.calibration:
+        if args.motion:
+            fish, levels, blocks = ["145", "144", "143", "149", "130", "128"], [2, 6], 8
+        elif args.calibration:
             fish, levels, blocks = ["142", "129", "146", "151", "800", "165"], [1, 3, 7, 10], 1
         elif args.run:
             fish, levels, blocks = ["145", "144", "143", "149", "130", "128"], [0, 5], 4
