@@ -21,12 +21,15 @@ class FixedDraw:
 
 
 @pytest.mark.parametrize("motion", ["mixed", "dart", "smooth", "sink", "sinker", "floater"])
-def test_vector_matches_scalar_given_same_fish_draws(motion):
-    cfg = FishingConfig(fishing_level=5, motion_type=motion, difficulty=75, treasure_chance=0)
+@pytest.mark.parametrize("calibrated", [False, True])
+def test_vector_matches_scalar_given_same_fish_draws(motion, calibrated):
+    cfg = FishingConfig(fishing_level=5, motion_type=motion, difficulty=75, treasure_chance=0,
+                        calibrated_contact=calibrated)
     scalar = FishingMicroSimulator(cfg, seed=23)
     vec = VectorizedFishingSim(1, cfg, seed=80)
     vec.fish_pos[0] = scalar.state.bobber_pos
     vec.fish_target[0] = scalar._fish_target
+    vec.in_bar[0] = scalar.state.bobber_in_bar
     scalar.rng = vec.rng = FixedDraw()
     for t in range(400):
         np.testing.assert_allclose(vec.obs6()[0], fishing_state_to_obs(scalar.state), atol=1e-6)

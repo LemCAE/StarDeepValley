@@ -16,7 +16,7 @@ from torch import nn
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 from stardeep.ml import ModelHub, ModelMetadata
-from stardeep.sim import VectorizedFishingSim
+from stardeep.sim import FishingConfig, VectorizedFishingSim
 from train_fishing_smoke import TinyFishingMLP
 
 RUNS = ROOT / "data/experiments/runs"
@@ -68,10 +68,11 @@ def decide(method, obs, x, model=None):
     return model(torch.from_numpy(x[:, :model.in_features])).numpy().ravel() > 0
 
 
-def rollout(rows, seed, method, model=None, *, demos=None, bottom=False):
+def rollout(rows, seed, method, model=None, *, demos=None, bottom=False, calibrated=False):
     lanes = [(FISH[fid]["difficulty"], FISH[fid]["motion_type"], level) for fid, level, _ in rows]
     n = len(rows)
-    env = VectorizedFishingSim(n, seed=seed, lanes=lanes, bottom_start=bottom)
+    env = VectorizedFishingSim(n, FishingConfig(calibrated_contact=calibrated),
+                               seed=seed, lanes=lanes, bottom_start=bottom)
     rng = np.random.default_rng(seed + 500000)
     alive = np.ones(n, bool)
     ticks = np.zeros(n, int)
@@ -228,7 +229,8 @@ def main():
     pilot = args.stage == "pilot"
     folder = RUNS / args.run
     folder.mkdir(parents=True, exist_ok=True)
-    sources = [Path(__file__), ROOT / "src/stardeep/sim/fishing_micro.py", CAT,
+    sources = [Path(__file__), ROOT / "src/stardeep/sim/fishing_micro.py",
+               ROOT / "src/stardeep/sim/fishing_calibration.py", CAT,
                ROOT / "scripts/train_fishing_smoke.py", HUB.model_dir(SMOKE) / "weights.pt"]
     manifest = dict(pilot=pilot, torch=str(torch.__version__), numpy=np.__version__, python=sys.version,
                     sha256={f.name: hashlib.sha256(f.read_bytes()).hexdigest() for f in sources})

@@ -19,6 +19,7 @@ from typing import Any
 import numpy as np
 
 from stardeep.protocol import FishingState
+from stardeep.sim.fishing_calibration import contact
 
 TRACK_HEIGHT = 568.0
 FISH_MAX_POS = 532.0
@@ -48,6 +49,7 @@ class FishingConfig:
     bar_gravity: float = BAR_GRAVITY
     progress_gain: float = PROGRESS_GAIN_PER_TICK
     progress_loss: float = PROGRESS_LOSS_PER_TICK
+    calibrated_contact: bool = False  # F05, fixed before independent validation
 
     @property
     def bar_height(self) -> int:
@@ -99,7 +101,8 @@ class FishingMicroSimulator:
             bobber_bar_height=bh,
             bobber_bar_speed=0.0,
             distance_from_catching=MIN_PROGRESS_INITIAL,
-            bobber_in_bar=max_bar <= start_fish + FISH_HALF_HEIGHT <= TRACK_HEIGHT,
+            bobber_in_bar=(contact(start_fish, max_bar, bh) if self.config.calibrated_contact
+                           else max_bar <= start_fish + FISH_HALF_HEIGHT <= TRACK_HEIGHT),
             fish_id=self.config.fish_id,
             fish_name=self.config.fish_id,
             difficulty=self.config.difficulty,
@@ -155,10 +158,11 @@ class FishingMicroSimulator:
         if hold_button and pull < 0.0 and (s.bobber_bar_pos == 0.0 or s.bobber_bar_pos == max_bar):
             s.bobber_bar_speed = 0.0
 
-        fish_center = s.bobber_pos + FISH_HALF_HEIGHT
-        bar_top = s.bobber_bar_pos
-        bar_bot = s.bobber_bar_pos + s.bobber_bar_height
-        in_bar = (bar_top <= fish_center <= bar_bot)
+        if self.config.calibrated_contact:
+            self._update_fish()
+            in_bar = contact(s.bobber_pos, s.bobber_bar_pos, s.bobber_bar_height)
+        else:
+            in_bar = s.bobber_bar_pos <= s.bobber_pos + FISH_HALF_HEIGHT <= s.bobber_bar_pos + s.bobber_bar_height
         if in_bar:
             pull *= BAR_IN_BAR_ACCEL_SCALE
 
@@ -172,14 +176,11 @@ class FishingMicroSimulator:
             s.bobber_bar_pos = 0.0
             s.bobber_bar_speed *= BAR_BOUNCE_FACTOR
 
-        # Update fish trajectory
-        self._update_fish()
-
-        # Check overlap after update (fish center +/- half height inside green bar)
-        fish_center = s.bobber_pos + FISH_HALF_HEIGHT
         bar_top = s.bobber_bar_pos
-        bar_bot = s.bobber_bar_pos + s.bobber_bar_height
-        in_bar = (bar_top <= fish_center <= bar_bot)
+        bar_bot = bar_top + s.bobber_bar_height
+        if not self.config.calibrated_contact:
+            self._update_fish()
+            in_bar = bar_top <= s.bobber_pos + FISH_HALF_HEIGHT <= bar_bot
         s.bobber_in_bar = in_bar
 
         if in_bar:
@@ -280,14 +281,19 @@ class VectorizedFishingSim:
         self.progress = np.full(n, MIN_PROGRESS_INITIAL)
         self.ticks = np.zeros(n, dtype=np.int32)
         self.perfect = np.ones(n, dtype=bool)
+        self.in_bar = self._contact()
         return self._obs()
 
-    def obs6(self) -> np.ndarray:
+    def _contact(self):
+        if self.config.calibrated_contact:
+            return contact(self.fish_pos, self.bar_pos, self.bar_height)
         center = self.fish_pos + FISH_HALF_HEIGHT
-        error = center - (self.bar_pos + self.bar_height * 0.5)
-        inside = (center >= self.bar_pos) & (center <= self.bar_pos + self.bar_height)
+        return (center >= self.bar_pos) & (center <= self.bar_pos + self.bar_height)
+
+    def obs6(self) -> np.ndarray:
+        error = self.fish_pos + FISH_HALF_HEIGHT - (self.bar_pos + self.bar_height * 0.5)
         return np.stack([self.fish_pos / FISH_MAX_POS, self.bar_pos / self.max_bar,
-                         self.bar_speed / 10., error / TRACK_HEIGHT, self.progress, inside], axis=1).astype(np.float32)
+                         self.bar_speed / 10., error / TRACK_HEIGHT, self.progress, self.in_bar], axis=1).astype(np.float32)
 
     def _obs(self) -> np.ndarray:
         return np.stack(
@@ -300,6 +306,18 @@ class VectorizedFishingSim:
             axis=1,
         ).astype(np.float32)
 
+    def _update_fish(self) -> None:
+        # Same transition law as the scalar simulator, with fixed draws per lane.
+        offset = self.fish_target - self.fish_pos
+        retarget = (np.abs(offset) < 8.) | (self.rng.random(self.num_envs) < self.retarget_prob)
+        delta = self.rng.uniform(-99., 99., size=self.num_envs) * self.scale
+        self.fish_target = np.where(retarget, np.clip(self.fish_pos + delta, 0., FISH_MAX_POS), self.fish_target)
+        offset = self.fish_target - self.fish_pos
+        drift = self.drift * np.minimum(0.08, (self.ticks + 1) * 0.01)
+        accel = np.where(self.smooth, (offset - self.fish_speed) * 0.04, self.spring * offset + drift)
+        self.fish_speed = np.clip((self.fish_speed + accel) * 0.92, -self.speed_cap, self.speed_cap)
+        self.fish_pos = np.clip(self.fish_pos + self.fish_speed, 0., FISH_MAX_POS)
+
     def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """actions: bool/int array of shape (num_envs,), 1=hold, 0=release."""
         # Update bobber bar kinematics (exact SDV 1.6.15 IL)
@@ -310,8 +328,9 @@ class VectorizedFishingSim:
         at_wall = (self.bar_pos == 0.0) | (self.bar_pos == self.max_bar)
         self.bar_speed = np.where(hold & (pull < 0.0) & at_wall, 0.0, self.bar_speed)
 
-        pre_fish_center = self.fish_pos + FISH_HALF_HEIGHT
-        pre_in_bar = (pre_fish_center >= self.bar_pos) & (pre_fish_center <= self.bar_pos + self.bar_height)
+        if self.config.calibrated_contact:
+            self._update_fish()
+        pre_in_bar = self._contact()
         pull = np.where(pre_in_bar, pull * BAR_IN_BAR_ACCEL_SCALE, pull)
 
         self.bar_speed = self.bar_speed + pull
@@ -325,19 +344,12 @@ class VectorizedFishingSim:
         self.bar_pos = np.where(hit_top, 0.0, self.bar_pos)
         self.bar_speed = np.where(hit_top, self.bar_speed * BAR_BOUNCE_FACTOR, self.bar_speed)
 
-        # Same transition law as the scalar simulator, with fixed draws per lane.
-        offset = self.fish_target - self.fish_pos
-        retarget = (np.abs(offset) < 8.) | (self.rng.random(self.num_envs) < self.retarget_prob)
-        delta = self.rng.uniform(-99., 99., size=self.num_envs) * self.scale
-        self.fish_target = np.where(retarget, np.clip(self.fish_pos + delta, 0., FISH_MAX_POS), self.fish_target)
-        offset = self.fish_target - self.fish_pos
-        drift = self.drift * np.minimum(0.08, (self.ticks + 1) * 0.01)
-        accel = np.where(self.smooth, (offset - self.fish_speed) * 0.04, self.spring * offset + drift)
-        self.fish_speed = np.clip((self.fish_speed + accel) * 0.92, -self.speed_cap, self.speed_cap)
-        self.fish_pos = np.clip(self.fish_pos + self.fish_speed, 0., FISH_MAX_POS)
-
-        fish_center = self.fish_pos + FISH_HALF_HEIGHT
-        in_bar = (fish_center >= self.bar_pos) & (fish_center <= self.bar_pos + self.bar_height)
+        if self.config.calibrated_contact:
+            in_bar = pre_in_bar
+        else:
+            self._update_fish()
+            in_bar = self._contact()
+        self.in_bar = in_bar.copy()
         prev_prog = self.progress.copy()
         loss = self.config.progress_loss * (0.66 if self.config.trap_bobber else 1.0)
         self.progress = np.clip(
@@ -367,6 +379,7 @@ class VectorizedFishingSim:
             self.fish_target[idx] = self.reset_rng.uniform(40., FISH_MAX_POS - 40., size=len(idx))
             self.progress[idx] = MIN_PROGRESS_INITIAL
             self.ticks[idx] = 0
+            self.in_bar[idx] = self._contact()[idx]
 
         return self._obs(), rewards.astype(np.float32), won | lost, truncated
 
