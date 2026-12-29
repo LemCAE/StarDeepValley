@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StarDeep Valley · 漏浇风险与作物选择</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#edf6f4;color:#133d44;font:15px/1.6 Bahnschrift,"Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1350px;margin:auto;padding:24px 4vw}
+header,nav,.flex,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:2px solid;padding-bottom:14px}header b{font-size:22px}
+nav{margin:20px 0 28px}.tools{justify-content:flex-start;gap:7px}
+button,select,input{font:inherit;color:inherit;background:white;border:1px solid #aac6c4;border-radius:5px;padding:7px 10px;min-height:40px}
+input{width:78px}button,select{cursor:pointer}button:hover{background:#d1e8e4}
+:focus-visible{outline:3px solid #cc6430;outline-offset:2px}
+h1{font-size:clamp(26px,3vw,40px);margin:0}h2{font-size:18px;margin:0}
+p,footer{color:#486a70;margin:4px 0}footer{font-size:13px;margin-top:18px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:22px;align-items:start}
+section{min-width:0}.plot{background:#fff;padding:20px;border-radius:10px}
+.legend{display:inline-block;background:#0a7391;width:12px;height:12px;margin:0 5px 0 10px}
+.true{background:#85caa7}#bars{height:235px;display:flex;align-items:stretch;gap:1px;margin:20px 0 0}
+.bar{flex:1;position:relative;min-width:0;border:none;border-radius:0;padding:0 0 28px;display:flex;align-items:end;justify-content:center}
+.bar span{position:absolute;bottom:0;font-size:12px}
+.bar i{background:#0a7391;width:34%;max-width:24px}.bar i:last-child{background:#85caa7}
+.bar[aria-pressed=true]{background:#fcebd9;box-shadow:inset 0 -3px #cc6430}
+#probe{color:#133d44;text-align:center;margin:12px 0 0}
+#choice{padding:12px 0 0;font-size:19px;font-weight:bold}
+#guide{margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:16px;white-space:nowrap}
+td,th{text-align:right;padding:6px 7px;border-bottom:1px solid #c4dcd7}
+th{font-size:13px;font-weight:500;color:#486a70}
+td:first-child,th:first-child{text-align:left}
+tr.picked{background:#135e57;color:white}
+tr.best:not(.picked){background:#cce9da}
+td:last-child{border-left:2px solid #e1a270}
+.scroll{overflow-x:auto;margin-top:8px}.gap{color:#ad4a1c}
+@media(max-width:1000px){.grid{grid-template-columns:1fr}main{max-width:800px}}
+@media(max-width:570px){main{padding:16px 12px}.plot{padding:12px}td,th{padding:6px 4px;font-size:13px}#bars{height:180px}.bar span{font-size:10px}nav{gap:12px}button,select,input{padding:6px}.tools{font-size:14px}}
+</style>
+<main>
+<header><b>StarDeep Valley</b><span id="run"></span></header>
+<nav>
+<div class="tools"><label>方法 <select id="method">
+<option value="count">预测浇水天数分布</option><option value="direct">直接回归单株收益</option>
+<option value="empirical">历史转移计数</option><option value="independent">假设各日独立</option>
+<option value="mean">代入平均天数</option><option value="full">假设每天浇水</option></select></label>
+<label>种子 <select id="seed"><option>11</option><option>23</option><option>47</option></select></label></div>
+<div class="tools">
+<button id="prev" aria-label="上一个场景">‹</button>
+<label>场景 <input type="number" id="no" min="1" value="1"></label>
+<button id="next" aria-label="下一个场景">›</button>
+<button id="worst">最大损失</button><button id="miss">下一个失误</button>
+</div>
+</nav>
+<h1 id="scene"></h1><p id="context"></p>
+<div class="grid">
+<section>
+<div class="plot">
+<div class="flex"><h2>浇水天数的概率分布</h2>
+<div><span id="pred"><i class="legend"></i>方法估计</span><i class="legend true"></i>精确分布</div></div>
+<div id="bars"></div><p id="probe"></p>
+</div>
+<div id="choice"></div><p id="guide"></p>
+</section>
+<section>
+<div class="flex"><h2>各方案季末净收益</h2><span>单位 G</span></div>
+<div class="scroll"><table><thead><tr><th>作物</th><th>株数</th><th>方法估计</th><th>精确期望</th><th id="wet"></th></tr></thead><tbody id="rows"></tbody></table></div>
+<p>深绿为方法选择，浅绿标出错过的最优方案。只列可负担的选项。</p>
+</section>
+</div>
+<footer>在合成环境中假设整批同时浇水，成熟即收，不补种。精确期望按已知转移概率计算。点选天数可查看给定浇水次数时的结果，不会改变模型选择。新场景默认显示精确分布的众数。初始展示种子 11 的分布模型损失最大的一例。</footer>
+</main>
+<script>
+const data=/*K03*/null
+const $=id=>document.getElementById(id)
+const cases=data.cases
+const fmt=n=>n.toLocaleString("zh-CN",{maximumFractionDigits:2})
+const pct=p=>fmt(p*100)+"%"
+const name=id=>data.offers[id].name
+const model=()=>["direct","count"].includes($("method").value)
+const key=()=>$("method").value+(model()?"_"+$("seed").value:"")
+const gap=r=>r.estimates.oracle[r.picks.oracle]-r.estimates.oracle[r.picks[key()]]
+$("run").textContent="Imagination Lab · "+data.run+"　合成确认集 "+cases.length+" 例"
+$("no").max=cases.length
+let index=0
+function render(i){
+ index=(i+cases.length)%cases.length
+ $("no").value=index+1
+ $("seed").disabled=!model()
+ const r=cases[index],k=key(),a=r.picks[k],b=r.picks.oracle
+ const d=data.dist[r.group],truth=d.oracle,forecast=d[k]
+ const season={spring:"春",summer:"夏",fall:"秋"}[r.season]
+ $("scene").textContent=season+" "+r.day+" 日，预算 "+fmt(r.cash)+" G，空地 "+r.plots+" 格"
+ $("context").textContent="距离季末还有 "+(28-r.day)+" 个生长夜　每日浇水概率 "+pct(r.p)+"　沿用前一天状态的概率 "+pct(r.rho)
+ $("choice").textContent="选择"+name(r.ids[a])+"，期望净收益 "+fmt(r.estimates.oracle[a])+" G"
+ $("guide").textContent=(gap(r)>0?"改选"+name(r.ids[b])+"，期望可多赚 "+fmt(gap(r))+" G。":"这次选择达到了最优期望收益。")+
+ (forecast?"":"直接回归只输出收益，图中仅显示精确分布。")
+ $("guide").className=gap(r)>0?"gap":""
+ $("pred").hidden=!forecast
+ const peak=Math.max(...truth,...(forecast||[]))
+ const bars=$("bars")
+ bars.replaceChildren()
+ const ids=r.ids.map((_,j)=>j).sort((i,j)=>r.estimates.oracle[j]-r.estimates.oracle[i])
+ function show(w){
+   $("probe").textContent="浇水 "+w+" 天　"+(forecast?"估计 "+pct(forecast[w])+"　":"")+"精确 "+pct(truth[w])
+   $("wet").textContent="浇 "+w+" 天"
+   Array.from(bars.children).forEach((bar,j)=>bar.setAttribute("aria-pressed",j===w))
+   $("rows").innerHTML=ids.map(j=>'<tr class="'+(j===a?'picked':j===b?'best':'')+'">'+
+     [name(r.ids[j]),r.qty[j],fmt(r.estimates[k][j]),fmt(r.estimates.oracle[j]),fmt(r.qty[j]*data.offers[r.ids[j]].net[w])].
+     map(s=>"<td>"+s+"</td>").join("")+"</tr>").join("")
+ }
+ truth.forEach((p,w)=>{
+   const el=document.createElement("button")
+   el.className="bar"
+   el.setAttribute("aria-label","浇水 "+w+" 天，精确概率 "+pct(p))
+   el.innerHTML="<span>"+w+"</span>"+(forecast?'<i style="height:'+forecast[w]/peak*100+'%"></i>':'')+
+     '<i style="height:'+p/peak*100+'%"></i>'
+   el.onclick=()=>show(w)
+   bars.appendChild(el)
+ })
+ show(truth.indexOf(Math.max(...truth)))
+}
+$("method").onchange=$("seed").onchange=()=>render(index)
+$("prev").onclick=()=>render(index-1)
+$("next").onclick=()=>render(index+1)
+$("no").onchange=()=>render(Math.max(1,Math.min(cases.length,Math.trunc(+$("no").value)))-1)
+$("worst").onclick=()=>render(cases.reduce((best,r,i)=>gap(r)>gap(cases[best])?i:best,0))
+$("miss").onclick=()=>{
+ for(let i=1;i<=cases.length;i++)if(gap(cases[(index+i)%cases.length])>0)return render(index+i)
+}
+$("worst").click()
+</script>
+</html>
