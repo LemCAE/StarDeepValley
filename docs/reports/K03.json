@@ -1,0 +1,509 @@
+{
+  "run": "K03a",
+  "manifest": {
+    "torch": "2.11.0+cu128",
+    "numpy": "2.6.0",
+    "pilot": false,
+    "streams": {
+      "train": 130001,
+      "validation": 130002,
+      "test": 130003
+    },
+    "sizes": {
+      "train": 4096,
+      "validation": 768,
+      "test": 3072
+    },
+    "seeds": [
+      11,
+      23,
+      47
+    ],
+    "hashes": {
+      "scripts\\watering_risk.py": "3ba57ebf7285d6fe9fedf4ff9fb81a9f863b43f5a36a89f8598f4ba2c5a35a21",
+      "scripts\\crop_choice.py": "3e221e7ddc68d68b6e017bf6692889502ca38386d398ede9fac1ec2c43aa96e9",
+      "data\\knowledge\\sdv_1_6_15_catalog.json": "acef3898bd4d5a4390590108b4ba979f0543828e92b72bfcd5824e6d39e8fc25",
+      "data\\knowledge\\seed_shop_1_6_15.json": "673b27375adab51f4ba4fc3b33b7360a271346be407438cbac1c19cff2c7e37d",
+      "src\\stardeep\\knowledge\\crops.py": "891c53f9839f22122733cac361c91ddd4eee8d4f5757d0daa5b86673f1fc7a95",
+      "src\\stardeep\\world_model\\watering.py": "30c2491b00541605dd35e3fdc53094c0d226c6c43b88dd3873ce8002e2d78003"
+    }
+  },
+  "training": {
+    "K03a_direct_11": {
+      "history": [
+        {
+          "epoch": 1,
+          "loss": 0.017609726666705683,
+          "val_regret": 70.90528544243915
+        },
+        {
+          "epoch": 8,
+          "loss": 0.0058862253645202145,
+          "val_regret": 31.6564714923994
+        },
+        {
+          "epoch": 16,
+          "loss": 0.005342175158148166,
+          "val_regret": 6.642067941339434
+        },
+        {
+          "epoch": 24,
+          "loss": 0.005344762168533634,
+          "val_regret": 10.233061449129947
+        },
+        {
+          "epoch": 32,
+          "loss": 0.0052463935207924806,
+          "val_regret": 4.588844211271886
+        }
+      ],
+      "seconds": 0.6533,
+      "parameters": 2881
+    },
+    "K03a_direct_23": {
+      "history": [
+        {
+          "epoch": 1,
+          "loss": 0.015760869122459553,
+          "val_regret": 75.54216649154161
+        },
+        {
+          "epoch": 8,
+          "loss": 0.006004995906550903,
+          "val_regret": 18.45967140929601
+        },
+        {
+          "epoch": 16,
+          "loss": 0.005380054055422079,
+          "val_regret": 22.70219209958715
+        },
+        {
+          "epoch": 24,
+          "loss": 0.005249129630101379,
+          "val_regret": 6.290795271115189
+        },
+        {
+          "epoch": 32,
+          "loss": 0.005279968296235893,
+          "val_regret": 12.204004527879022
+        }
+      ],
+      "seconds": 0.6531,
+      "parameters": 2881
+    },
+    "K03a_direct_47": {
+      "history": [
+        {
+          "epoch": 1,
+          "loss": 0.015637818112736568,
+          "val_regret": 91.02901171878999
+        },
+        {
+          "epoch": 8,
+          "loss": 0.006017434250679798,
+          "val_regret": 28.44754759065859
+        },
+        {
+          "epoch": 16,
+          "loss": 0.005706911346351262,
+          "val_regret": 13.039852866014082
+        },
+        {
+          "epoch": 24,
+          "loss": 0.005376591252570506,
+          "val_regret": 8.382960128690467
+        },
+        {
+          "epoch": 32,
+          "loss": 0.005292064175591804,
+          "val_regret": 9.164297310378481
+        }
+      ],
+      "seconds": 0.657,
+      "parameters": 2881
+    },
+    "K03a_count_11": {
+      "history": [
+        {
+          "epoch": 1,
+          "loss": 2.3592861369252205,
+          "val_regret": 34.85204581164326
+        },
+        {
+          "epoch": 8,
+          "loss": 2.0166801512241364,
+          "val_regret": 13.381318089162813
+        },
+        {
+          "epoch": 16,
+          "loss": 1.952924370765686,
+          "val_regret": 8.039347733171553
+        },
+        {
+          "epoch": 24,
+          "loss": 1.9193692281842232,
+          "val_regret": 4.527332606147998
+        },
+        {
+          "epoch": 32,
+          "loss": 1.8966908678412437,
+          "val_regret": 6.122394954503366
+        }
+      ],
+      "seconds": 0.6701,
+      "parameters": 3916
+    },
+    "K03a_count_23": {
+      "history": [
+        {
+          "epoch": 1,
+          "loss": 2.3378281369805336,
+          "val_regret": 30.7664571300196
+        },
+        {
+          "epoch": 8,
+          "loss": 2.061583686619997,
+          "val_regret": 15.182706350010937
+        },
+        {
+          "epoch": 16,
+          "loss": 1.993251085281372,
+          "val_regret": 11.573407613074508
+        },
+        {
+          "epoch": 24,
+          "loss": 1.953336276113987,
+          "val_regret": 8.514892519849296
+        },
+        {
+          "epoch": 32,
+          "loss": 1.928862314671278,
+          "val_regret": 5.392000377966558
+        }
+      ],
+      "seconds": 0.6653,
+      "parameters": 3916
+    },
+    "K03a_count_47": {
+      "history": [
+        {
+          "epoch": 1,
+          "loss": 2.372045487165451,
+          "val_regret": 33.37060006963837
+        },
+        {
+          "epoch": 8,
+          "loss": 2.0328316055238247,
+          "val_regret": 14.352301166803064
+        },
+        {
+          "epoch": 16,
+          "loss": 1.9858275763690472,
+          "val_regret": 10.160580261209676
+        },
+        {
+          "epoch": 24,
+          "loss": 1.9546137787401676,
+          "val_regret": 7.857631680424163
+        },
+        {
+          "epoch": 32,
+          "loss": 1.9310231432318687,
+          "val_regret": 6.301755473770048
+        }
+      ],
+      "seconds": 0.6526,
+      "parameters": 3916
+    }
+  },
+  "estimates": {
+    "(0.45, 0.0)": {
+      "first": 0.425,
+      "after_dry": 0.44576446280991733,
+      "after_wet": 0.4579231502064147
+    },
+    "(0.45, 0.75)": {
+      "first": 0.46234309623430964,
+      "after_dry": 0.10704381586245147,
+      "after_wet": 0.8630790190735694
+    },
+    "(0.6, 0.0)": {
+      "first": 0.6174636174636174,
+      "after_dry": 0.6001451378809869,
+      "after_wet": 0.6028605482717521
+    },
+    "(0.6, 0.75)": {
+      "first": 0.5912863070539419,
+      "after_dry": 0.1449119021934556,
+      "after_wet": 0.8890977443609023
+    },
+    "(0.75, 0.0)": {
+      "first": 0.7463617463617463,
+      "after_dry": 0.7474687313877308,
+      "after_wet": 0.7609615384615385
+    },
+    "(0.75, 0.75)": {
+      "first": 0.71875,
+      "after_dry": 0.1874258600237248,
+      "after_wet": 0.9398907103825137
+    },
+    "(0.9, 0.0)": {
+      "first": 0.8849372384937239,
+      "after_dry": 0.9037037037037037,
+      "after_wet": 0.9025069637883009
+    },
+    "(0.9, 0.75)": {
+      "first": 0.9182389937106918,
+      "after_dry": 0.22778675282714056,
+      "after_wet": 0.9750964010282777
+    }
+  },
+  "results": {
+    "all": {
+      "full": {
+        "regret": 320.128754,
+        "optimal": 0.505534,
+        "regret_p90": 1084.760842,
+        "mean_net": 747.10548,
+        "negative_expected": 0.273763,
+        "wasserstein_days": 4.68151,
+        "seed_regret": [
+          320.1288
+        ]
+      },
+      "mean": {
+        "regret": 71.640427,
+        "optimal": 0.728841,
+        "regret_p90": 188.503997,
+        "mean_net": 995.593807,
+        "negative_expected": 0.013021,
+        "wasserstein_days": 2.164509,
+        "seed_regret": [
+          71.6404
+        ]
+      },
+      "independent": {
+        "regret": 17.410674,
+        "optimal": 0.87793,
+        "regret_p90": 20.055216,
+        "mean_net": 1049.82356,
+        "negative_expected": 0.005859,
+        "wasserstein_days": 0.865825,
+        "seed_regret": [
+          17.4107
+        ]
+      },
+      "empirical": {
+        "regret": 0.967038,
+        "optimal": 0.975911,
+        "regret_p90": 0.0,
+        "mean_net": 1066.267195,
+        "negative_expected": 0.0,
+        "wasserstein_days": 0.100156,
+        "seed_regret": [
+          0.967
+        ]
+      },
+      "oracle": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "regret_p90": 0.0,
+        "mean_net": 1067.234234,
+        "negative_expected": 0.0,
+        "wasserstein_days": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "direct": {
+        "regret": 47.941194,
+        "optimal": 0.794922,
+        "regret_p90": 93.265345,
+        "mean_net": 1019.29304,
+        "negative_expected": 0.028646,
+        "seed_regret": [
+          47.0815,
+          35.8131,
+          60.929
+        ]
+      },
+      "count": {
+        "regret": 13.585868,
+        "optimal": 0.861111,
+        "regret_p90": 24.321146,
+        "mean_net": 1053.648366,
+        "negative_expected": 0.024848,
+        "wasserstein_days": 0.788596,
+        "seed_regret": [
+          12.8046,
+          13.3113,
+          14.6417
+        ]
+      }
+    },
+    "iid": {
+      "full": {
+        "regret": 430.594504,
+        "optimal": 0.46224,
+        "regret_p90": 1481.51,
+        "mean_net": 663.879118,
+        "negative_expected": 0.320312,
+        "wasserstein_days": 4.590918,
+        "seed_regret": [
+          430.5945
+        ]
+      },
+      "mean": {
+        "regret": 36.723779,
+        "optimal": 0.830078,
+        "regret_p90": 54.56955,
+        "mean_net": 1057.749843,
+        "negative_expected": 0.0,
+        "wasserstein_days": 1.300082,
+        "seed_regret": [
+          36.7238
+        ]
+      },
+      "independent": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "regret_p90": 0.0,
+        "mean_net": 1094.473622,
+        "negative_expected": 0.0,
+        "wasserstein_days": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "empirical": {
+        "regret": 0.257978,
+        "optimal": 0.978516,
+        "regret_p90": 0.0,
+        "mean_net": 1094.215643,
+        "negative_expected": 0.0,
+        "wasserstein_days": 0.046232,
+        "seed_regret": [
+          0.258
+        ]
+      },
+      "oracle": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "regret_p90": 0.0,
+        "mean_net": 1094.473622,
+        "negative_expected": 0.0,
+        "wasserstein_days": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "direct": {
+        "regret": 60.249548,
+        "optimal": 0.766059,
+        "regret_p90": 148.347861,
+        "mean_net": 1034.224074,
+        "negative_expected": 0.032118,
+        "seed_regret": [
+          50.6117,
+          50.7341,
+          79.4028
+        ]
+      },
+      "count": {
+        "regret": 14.557578,
+        "optimal": 0.858724,
+        "regret_p90": 24.599409,
+        "mean_net": 1079.916043,
+        "negative_expected": 0.047526,
+        "wasserstein_days": 0.853035,
+        "seed_regret": [
+          12.2956,
+          16.1757,
+          15.2014
+        ]
+      }
+    },
+    "persistent": {
+      "full": {
+        "regret": 209.663004,
+        "optimal": 0.548828,
+        "regret_p90": 764.325157,
+        "mean_net": 830.331841,
+        "negative_expected": 0.227214,
+        "wasserstein_days": 4.772103,
+        "seed_regret": [
+          209.663
+        ]
+      },
+      "mean": {
+        "regret": 106.557074,
+        "optimal": 0.627604,
+        "regret_p90": 334.131103,
+        "mean_net": 933.437771,
+        "negative_expected": 0.026042,
+        "wasserstein_days": 3.028936,
+        "seed_regret": [
+          106.5571
+        ]
+      },
+      "independent": {
+        "regret": 34.821347,
+        "optimal": 0.755859,
+        "regret_p90": 113.938416,
+        "mean_net": 1005.173499,
+        "negative_expected": 0.011719,
+        "wasserstein_days": 1.731649,
+        "seed_regret": [
+          34.8213
+        ]
+      },
+      "empirical": {
+        "regret": 1.676098,
+        "optimal": 0.973307,
+        "regret_p90": 0.0,
+        "mean_net": 1038.318748,
+        "negative_expected": 0.0,
+        "wasserstein_days": 0.15408,
+        "seed_regret": [
+          1.6761
+        ]
+      },
+      "oracle": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "regret_p90": 0.0,
+        "mean_net": 1039.994846,
+        "negative_expected": 0.0,
+        "wasserstein_days": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "direct": {
+        "regret": 35.632839,
+        "optimal": 0.823785,
+        "regret_p90": 56.034921,
+        "mean_net": 1004.362007,
+        "negative_expected": 0.025174,
+        "seed_regret": [
+          43.5512,
+          20.8922,
+          42.4551
+        ]
+      },
+      "count": {
+        "regret": 12.614157,
+        "optimal": 0.863498,
+        "regret_p90": 25.067968,
+        "mean_net": 1027.380689,
+        "negative_expected": 0.00217,
+        "wasserstein_days": 0.724157,
+        "seed_regret": [
+          13.3135,
+          10.4469,
+          14.082
+        ]
+      }
+    }
+  }
+}
