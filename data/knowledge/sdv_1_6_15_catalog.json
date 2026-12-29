@@ -1,0 +1,1304 @@
+{
+  "schema_version": "0.2.0",
+  "source": "Stardew Valley 1.6.15 (SMAPI 4.5.2) live Game1/DataLoader dump",
+  "counts": {
+    "crops": 50,
+    "fish": 64,
+    "objects": 807
+  },
+  "crops": [
+    {
+      "seed_id": "273",
+      "harvest_item_id": "271",
+      "name": "Unmilled Rice",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 8,
+      "regrow_days": -1,
+      "sell_price": 30,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "299",
+      "harvest_item_id": "300",
+      "name": "Amaranth",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 150,
+      "estimated_seed_cost": 70,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "301",
+      "harvest_item_id": "398",
+      "name": "Grape",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 10,
+      "regrow_days": 3,
+      "sell_price": 80,
+      "estimated_seed_cost": 60,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "302",
+      "harvest_item_id": "304",
+      "name": "Hops",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 11,
+      "regrow_days": 1,
+      "sell_price": 25,
+      "estimated_seed_cost": 60,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "347",
+      "harvest_item_id": "417",
+      "name": "Sweet Gem Berry",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 24,
+      "regrow_days": -1,
+      "sell_price": 3000,
+      "estimated_seed_cost": 400,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "425",
+      "harvest_item_id": "595",
+      "name": "Fairy Rose",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 12,
+      "regrow_days": -1,
+      "sell_price": 290,
+      "estimated_seed_cost": 200,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "427",
+      "harvest_item_id": "591",
+      "name": "Tulip",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 6,
+      "regrow_days": -1,
+      "sell_price": 30,
+      "estimated_seed_cost": 20,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "429",
+      "harvest_item_id": "597",
+      "name": "Blue Jazz",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 50,
+      "estimated_seed_cost": 30,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "431",
+      "harvest_item_id": "421",
+      "name": "Sunflower",
+      "seasons": [
+        "summer",
+        "fall"
+      ],
+      "growth_days": 8,
+      "regrow_days": -1,
+      "sell_price": 80,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "433",
+      "harvest_item_id": "433",
+      "name": "Coffee Bean",
+      "seasons": [
+        "spring",
+        "summer"
+      ],
+      "growth_days": 10,
+      "regrow_days": 2,
+      "sell_price": 15,
+      "estimated_seed_cost": 30,
+      "min_stack": 4,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "453",
+      "harvest_item_id": "376",
+      "name": "Poppy",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 140,
+      "estimated_seed_cost": 100,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "455",
+      "harvest_item_id": "593",
+      "name": "Summer Spangle",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 8,
+      "regrow_days": -1,
+      "sell_price": 90,
+      "estimated_seed_cost": 50,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "472",
+      "harvest_item_id": "24",
+      "name": "Parsnip",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 4,
+      "regrow_days": -1,
+      "sell_price": 35,
+      "estimated_seed_cost": 20,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "473",
+      "harvest_item_id": "188",
+      "name": "Green Bean",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 10,
+      "regrow_days": 3,
+      "sell_price": 40,
+      "estimated_seed_cost": 60,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "474",
+      "harvest_item_id": "190",
+      "name": "Cauliflower",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 12,
+      "regrow_days": -1,
+      "sell_price": 175,
+      "estimated_seed_cost": 80,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "475",
+      "harvest_item_id": "192",
+      "name": "Potato",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 6,
+      "regrow_days": -1,
+      "sell_price": 80,
+      "estimated_seed_cost": 50,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "476",
+      "harvest_item_id": "248",
+      "name": "Garlic",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 4,
+      "regrow_days": -1,
+      "sell_price": 60,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "477",
+      "harvest_item_id": "250",
+      "name": "Kale",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 6,
+      "regrow_days": -1,
+      "sell_price": 110,
+      "estimated_seed_cost": 70,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "478",
+      "harvest_item_id": "252",
+      "name": "Rhubarb",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 13,
+      "regrow_days": -1,
+      "sell_price": 220,
+      "estimated_seed_cost": 100,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "479",
+      "harvest_item_id": "254",
+      "name": "Melon",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 12,
+      "regrow_days": -1,
+      "sell_price": 250,
+      "estimated_seed_cost": 80,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "480",
+      "harvest_item_id": "256",
+      "name": "Tomato",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 11,
+      "regrow_days": 4,
+      "sell_price": 60,
+      "estimated_seed_cost": 50,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "481",
+      "harvest_item_id": "258",
+      "name": "Blueberry",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 13,
+      "regrow_days": 4,
+      "sell_price": 50,
+      "estimated_seed_cost": 80,
+      "min_stack": 3,
+      "max_stack": 3
+    },
+    {
+      "seed_id": "482",
+      "harvest_item_id": "260",
+      "name": "Hot Pepper",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 5,
+      "regrow_days": 3,
+      "sell_price": 40,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "483",
+      "harvest_item_id": "262",
+      "name": "Wheat",
+      "seasons": [
+        "summer",
+        "fall"
+      ],
+      "growth_days": 4,
+      "regrow_days": -1,
+      "sell_price": 25,
+      "estimated_seed_cost": 10,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "484",
+      "harvest_item_id": "264",
+      "name": "Radish",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 6,
+      "regrow_days": -1,
+      "sell_price": 90,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "485",
+      "harvest_item_id": "266",
+      "name": "Red Cabbage",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 9,
+      "regrow_days": -1,
+      "sell_price": 260,
+      "estimated_seed_cost": 100,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "486",
+      "harvest_item_id": "268",
+      "name": "Starfruit",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 13,
+      "regrow_days": -1,
+      "sell_price": 750,
+      "estimated_seed_cost": 400,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "487",
+      "harvest_item_id": "270",
+      "name": "Corn",
+      "seasons": [
+        "summer",
+        "fall"
+      ],
+      "growth_days": 14,
+      "regrow_days": 4,
+      "sell_price": 50,
+      "estimated_seed_cost": 150,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "488",
+      "harvest_item_id": "272",
+      "name": "Eggplant",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 5,
+      "regrow_days": 5,
+      "sell_price": 60,
+      "estimated_seed_cost": 20,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "489",
+      "harvest_item_id": "274",
+      "name": "Artichoke",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 8,
+      "regrow_days": -1,
+      "sell_price": 160,
+      "estimated_seed_cost": 30,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "490",
+      "harvest_item_id": "276",
+      "name": "Pumpkin",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 13,
+      "regrow_days": -1,
+      "sell_price": 320,
+      "estimated_seed_cost": 100,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "491",
+      "harvest_item_id": "278",
+      "name": "Bok Choy",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 4,
+      "regrow_days": -1,
+      "sell_price": 80,
+      "estimated_seed_cost": 50,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "492",
+      "harvest_item_id": "280",
+      "name": "Yam",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 10,
+      "regrow_days": -1,
+      "sell_price": 160,
+      "estimated_seed_cost": 60,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "493",
+      "harvest_item_id": "282",
+      "name": "Cranberries",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 7,
+      "regrow_days": 5,
+      "sell_price": 75,
+      "estimated_seed_cost": 240,
+      "min_stack": 2,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "494",
+      "harvest_item_id": "284",
+      "name": "Beet",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 6,
+      "regrow_days": -1,
+      "sell_price": 100,
+      "estimated_seed_cost": 20,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "495",
+      "harvest_item_id": "16",
+      "name": "Wild Horseradish",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 50,
+      "estimated_seed_cost": 70,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "496",
+      "harvest_item_id": "396",
+      "name": "Spice Berry",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 80,
+      "estimated_seed_cost": 110,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "497",
+      "harvest_item_id": "404",
+      "name": "Common Mushroom",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 40,
+      "estimated_seed_cost": 90,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "498",
+      "harvest_item_id": "412",
+      "name": "Winter Root",
+      "seasons": [
+        "winter"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 70,
+      "estimated_seed_cost": 60,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "499",
+      "harvest_item_id": "454",
+      "name": "Ancient Fruit",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall"
+      ],
+      "growth_days": 28,
+      "regrow_days": 7,
+      "sell_price": 550,
+      "estimated_seed_cost": 60,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "745",
+      "harvest_item_id": "400",
+      "name": "Strawberry",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 8,
+      "regrow_days": 4,
+      "sell_price": 120,
+      "estimated_seed_cost": 0,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "802",
+      "harvest_item_id": "90",
+      "name": "Cactus Fruit",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "growth_days": 12,
+      "regrow_days": 3,
+      "sell_price": 75,
+      "estimated_seed_cost": 0,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "831",
+      "harvest_item_id": "830",
+      "name": "Taro Root",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 10,
+      "regrow_days": -1,
+      "sell_price": 100,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "833",
+      "harvest_item_id": "832",
+      "name": "Pineapple",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 14,
+      "regrow_days": 7,
+      "sell_price": 300,
+      "estimated_seed_cost": 480,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "885",
+      "harvest_item_id": "771",
+      "name": "Fiber",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 1,
+      "estimated_seed_cost": 10,
+      "min_stack": 4,
+      "max_stack": 7
+    },
+    {
+      "seed_id": "890",
+      "harvest_item_id": "889",
+      "name": "Qi Fruit",
+      "seasons": [
+        "spring",
+        "summer",
+        "fall",
+        "winter"
+      ],
+      "growth_days": 4,
+      "regrow_days": -1,
+      "sell_price": 1,
+      "estimated_seed_cost": 2,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "BroccoliSeeds",
+      "harvest_item_id": "Broccoli",
+      "name": "Broccoli",
+      "seasons": [
+        "fall"
+      ],
+      "growth_days": 8,
+      "regrow_days": 4,
+      "sell_price": 70,
+      "estimated_seed_cost": 80,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "CarrotSeeds",
+      "harvest_item_id": "Carrot",
+      "name": "Carrot",
+      "seasons": [
+        "spring"
+      ],
+      "growth_days": 3,
+      "regrow_days": -1,
+      "sell_price": 35,
+      "estimated_seed_cost": 30,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "PowdermelonSeeds",
+      "harvest_item_id": "Powdermelon",
+      "name": "Powdermelon",
+      "seasons": [
+        "winter"
+      ],
+      "growth_days": 7,
+      "regrow_days": -1,
+      "sell_price": 60,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    },
+    {
+      "seed_id": "SummerSquashSeeds",
+      "harvest_item_id": "SummerSquash",
+      "name": "Summer Squash",
+      "seasons": [
+        "summer"
+      ],
+      "growth_days": 6,
+      "regrow_days": 3,
+      "sell_price": 45,
+      "estimated_seed_cost": 40,
+      "min_stack": 1,
+      "max_stack": 1
+    }
+  ],
+  "fish": [
+    {
+      "fish_id": "128",
+      "name": "Pufferfish",
+      "difficulty": 80,
+      "motion_type": "floater",
+      "min_size": 1,
+      "max_size": 36,
+      "sell_price": 200
+    },
+    {
+      "fish_id": "129",
+      "name": "Anchovy",
+      "difficulty": 30,
+      "motion_type": "dart",
+      "min_size": 1,
+      "max_size": 16,
+      "sell_price": 30
+    },
+    {
+      "fish_id": "130",
+      "name": "Tuna",
+      "difficulty": 70,
+      "motion_type": "smooth",
+      "min_size": 12,
+      "max_size": 60,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "131",
+      "name": "Sardine",
+      "difficulty": 30,
+      "motion_type": "dart",
+      "min_size": 1,
+      "max_size": 12,
+      "sell_price": 40
+    },
+    {
+      "fish_id": "132",
+      "name": "Bream",
+      "difficulty": 35,
+      "motion_type": "smooth",
+      "min_size": 12,
+      "max_size": 30,
+      "sell_price": 45
+    },
+    {
+      "fish_id": "136",
+      "name": "Largemouth Bass",
+      "difficulty": 50,
+      "motion_type": "mixed",
+      "min_size": 11,
+      "max_size": 30,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "137",
+      "name": "Smallmouth Bass",
+      "difficulty": 28,
+      "motion_type": "mixed",
+      "min_size": 12,
+      "max_size": 24,
+      "sell_price": 50
+    },
+    {
+      "fish_id": "138",
+      "name": "Rainbow Trout",
+      "difficulty": 45,
+      "motion_type": "mixed",
+      "min_size": 10,
+      "max_size": 25,
+      "sell_price": 65
+    },
+    {
+      "fish_id": "139",
+      "name": "Salmon",
+      "difficulty": 50,
+      "motion_type": "mixed",
+      "min_size": 24,
+      "max_size": 65,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "140",
+      "name": "Walleye",
+      "difficulty": 45,
+      "motion_type": "smooth",
+      "min_size": 10,
+      "max_size": 40,
+      "sell_price": 105
+    },
+    {
+      "fish_id": "141",
+      "name": "Perch",
+      "difficulty": 35,
+      "motion_type": "dart",
+      "min_size": 10,
+      "max_size": 24,
+      "sell_price": 55
+    },
+    {
+      "fish_id": "142",
+      "name": "Carp",
+      "difficulty": 15,
+      "motion_type": "mixed",
+      "min_size": 15,
+      "max_size": 50,
+      "sell_price": 30
+    },
+    {
+      "fish_id": "143",
+      "name": "Catfish",
+      "difficulty": 75,
+      "motion_type": "mixed",
+      "min_size": 12,
+      "max_size": 72,
+      "sell_price": 200
+    },
+    {
+      "fish_id": "144",
+      "name": "Pike",
+      "difficulty": 60,
+      "motion_type": "dart",
+      "min_size": 15,
+      "max_size": 60,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "145",
+      "name": "Sunfish",
+      "difficulty": 30,
+      "motion_type": "mixed",
+      "min_size": 5,
+      "max_size": 15,
+      "sell_price": 30
+    },
+    {
+      "fish_id": "146",
+      "name": "Red Mullet",
+      "difficulty": 55,
+      "motion_type": "smooth",
+      "min_size": 8,
+      "max_size": 22,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "147",
+      "name": "Herring",
+      "difficulty": 25,
+      "motion_type": "dart",
+      "min_size": 8,
+      "max_size": 20,
+      "sell_price": 30
+    },
+    {
+      "fish_id": "148",
+      "name": "Eel",
+      "difficulty": 70,
+      "motion_type": "smooth",
+      "min_size": 12,
+      "max_size": 80,
+      "sell_price": 85
+    },
+    {
+      "fish_id": "149",
+      "name": "Octopus",
+      "difficulty": 95,
+      "motion_type": "sinker",
+      "min_size": 12,
+      "max_size": 48,
+      "sell_price": 150
+    },
+    {
+      "fish_id": "150",
+      "name": "Red Snapper",
+      "difficulty": 40,
+      "motion_type": "mixed",
+      "min_size": 8,
+      "max_size": 25,
+      "sell_price": 50
+    },
+    {
+      "fish_id": "151",
+      "name": "Squid",
+      "difficulty": 75,
+      "motion_type": "sinker",
+      "min_size": 12,
+      "max_size": 48,
+      "sell_price": 80
+    },
+    {
+      "fish_id": "152",
+      "name": "Seaweed",
+      "difficulty": 5,
+      "motion_type": "floater",
+      "min_size": 5,
+      "max_size": 30,
+      "sell_price": 20
+    },
+    {
+      "fish_id": "153",
+      "name": "Green Algae",
+      "difficulty": 5,
+      "motion_type": "floater",
+      "min_size": 5,
+      "max_size": 30,
+      "sell_price": 15
+    },
+    {
+      "fish_id": "154",
+      "name": "Sea Cucumber",
+      "difficulty": 40,
+      "motion_type": "sinker",
+      "min_size": 3,
+      "max_size": 20,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "155",
+      "name": "Super Cucumber",
+      "difficulty": 80,
+      "motion_type": "sinker",
+      "min_size": 12,
+      "max_size": 36,
+      "sell_price": 250
+    },
+    {
+      "fish_id": "156",
+      "name": "Ghostfish",
+      "difficulty": 50,
+      "motion_type": "mixed",
+      "min_size": 10,
+      "max_size": 35,
+      "sell_price": 45
+    },
+    {
+      "fish_id": "157",
+      "name": "White Algae",
+      "difficulty": 5,
+      "motion_type": "floater",
+      "min_size": 5,
+      "max_size": 30,
+      "sell_price": 25
+    },
+    {
+      "fish_id": "158",
+      "name": "Stonefish",
+      "difficulty": 65,
+      "motion_type": "sinker",
+      "min_size": 15,
+      "max_size": 15,
+      "sell_price": 300
+    },
+    {
+      "fish_id": "159",
+      "name": "Crimsonfish",
+      "difficulty": 95,
+      "motion_type": "mixed",
+      "min_size": 20,
+      "max_size": 20,
+      "sell_price": 1500
+    },
+    {
+      "fish_id": "160",
+      "name": "Angler",
+      "difficulty": 85,
+      "motion_type": "smooth",
+      "min_size": 18,
+      "max_size": 18,
+      "sell_price": 900
+    },
+    {
+      "fish_id": "161",
+      "name": "Ice Pip",
+      "difficulty": 85,
+      "motion_type": "dart",
+      "min_size": 8,
+      "max_size": 8,
+      "sell_price": 500
+    },
+    {
+      "fish_id": "162",
+      "name": "Lava Eel",
+      "difficulty": 90,
+      "motion_type": "mixed",
+      "min_size": 32,
+      "max_size": 32,
+      "sell_price": 700
+    },
+    {
+      "fish_id": "163",
+      "name": "Legend",
+      "difficulty": 110,
+      "motion_type": "mixed",
+      "min_size": 50,
+      "max_size": 50,
+      "sell_price": 5000
+    },
+    {
+      "fish_id": "164",
+      "name": "Sandfish",
+      "difficulty": 65,
+      "motion_type": "mixed",
+      "min_size": 8,
+      "max_size": 24,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "165",
+      "name": "Scorpion Carp",
+      "difficulty": 90,
+      "motion_type": "dart",
+      "min_size": 12,
+      "max_size": 32,
+      "sell_price": 150
+    },
+    {
+      "fish_id": "267",
+      "name": "Flounder",
+      "difficulty": 50,
+      "motion_type": "sinker",
+      "min_size": 4,
+      "max_size": 16,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "269",
+      "name": "Midnight Carp",
+      "difficulty": 55,
+      "motion_type": "mixed",
+      "min_size": 12,
+      "max_size": 52,
+      "sell_price": 150
+    },
+    {
+      "fish_id": "682",
+      "name": "Mutant Carp",
+      "difficulty": 80,
+      "motion_type": "dart",
+      "min_size": 36,
+      "max_size": 36,
+      "sell_price": 1000
+    },
+    {
+      "fish_id": "698",
+      "name": "Sturgeon",
+      "difficulty": 78,
+      "motion_type": "mixed",
+      "min_size": 12,
+      "max_size": 60,
+      "sell_price": 200
+    },
+    {
+      "fish_id": "699",
+      "name": "Tiger Trout",
+      "difficulty": 60,
+      "motion_type": "dart",
+      "min_size": 10,
+      "max_size": 20,
+      "sell_price": 150
+    },
+    {
+      "fish_id": "700",
+      "name": "Bullhead",
+      "difficulty": 46,
+      "motion_type": "smooth",
+      "min_size": 12,
+      "max_size": 30,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "701",
+      "name": "Tilapia",
+      "difficulty": 50,
+      "motion_type": "mixed",
+      "min_size": 11,
+      "max_size": 30,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "702",
+      "name": "Chub",
+      "difficulty": 35,
+      "motion_type": "dart",
+      "min_size": 12,
+      "max_size": 24,
+      "sell_price": 50
+    },
+    {
+      "fish_id": "704",
+      "name": "Dorado",
+      "difficulty": 78,
+      "motion_type": "mixed",
+      "min_size": 24,
+      "max_size": 32,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "705",
+      "name": "Albacore",
+      "difficulty": 60,
+      "motion_type": "mixed",
+      "min_size": 20,
+      "max_size": 40,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "706",
+      "name": "Shad",
+      "difficulty": 45,
+      "motion_type": "smooth",
+      "min_size": 20,
+      "max_size": 48,
+      "sell_price": 60
+    },
+    {
+      "fish_id": "707",
+      "name": "Lingcod",
+      "difficulty": 85,
+      "motion_type": "mixed",
+      "min_size": 30,
+      "max_size": 50,
+      "sell_price": 120
+    },
+    {
+      "fish_id": "708",
+      "name": "Halibut",
+      "difficulty": 50,
+      "motion_type": "sinker",
+      "min_size": 10,
+      "max_size": 33,
+      "sell_price": 80
+    },
+    {
+      "fish_id": "734",
+      "name": "Woodskip",
+      "difficulty": 50,
+      "motion_type": "mixed",
+      "min_size": 11,
+      "max_size": 30,
+      "sell_price": 75
+    },
+    {
+      "fish_id": "775",
+      "name": "Glacierfish",
+      "difficulty": 100,
+      "motion_type": "mixed",
+      "min_size": 27,
+      "max_size": 27,
+      "sell_price": 1000
+    },
+    {
+      "fish_id": "795",
+      "name": "Void Salmon",
+      "difficulty": 80,
+      "motion_type": "mixed",
+      "min_size": 24,
+      "max_size": 65,
+      "sell_price": 150
+    },
+    {
+      "fish_id": "796",
+      "name": "Slimejack",
+      "difficulty": 55,
+      "motion_type": "dart",
+      "min_size": 8,
+      "max_size": 25,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "798",
+      "name": "Midnight Squid",
+      "difficulty": 55,
+      "motion_type": "sinker",
+      "min_size": 8,
+      "max_size": 25,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "799",
+      "name": "Spook Fish",
+      "difficulty": 60,
+      "motion_type": "dart",
+      "min_size": 8,
+      "max_size": 25,
+      "sell_price": 220
+    },
+    {
+      "fish_id": "800",
+      "name": "Blobfish",
+      "difficulty": 75,
+      "motion_type": "floater",
+      "min_size": 8,
+      "max_size": 25,
+      "sell_price": 500
+    },
+    {
+      "fish_id": "836",
+      "name": "Stingray",
+      "difficulty": 80,
+      "motion_type": "sinker",
+      "min_size": 18,
+      "max_size": 60,
+      "sell_price": 180
+    },
+    {
+      "fish_id": "837",
+      "name": "Lionfish",
+      "difficulty": 50,
+      "motion_type": "smooth",
+      "min_size": 3,
+      "max_size": 12,
+      "sell_price": 100
+    },
+    {
+      "fish_id": "838",
+      "name": "Blue Discus",
+      "difficulty": 60,
+      "motion_type": "dart",
+      "min_size": 2,
+      "max_size": 9,
+      "sell_price": 120
+    },
+    {
+      "fish_id": "898",
+      "name": "Son of Crimsonfish",
+      "difficulty": 95,
+      "motion_type": "mixed",
+      "min_size": 20,
+      "max_size": 20,
+      "sell_price": 1500
+    },
+    {
+      "fish_id": "899",
+      "name": "Ms. Angler",
+      "difficulty": 85,
+      "motion_type": "smooth",
+      "min_size": 18,
+      "max_size": 18,
+      "sell_price": 900
+    },
+    {
+      "fish_id": "900",
+      "name": "Legend II",
+      "difficulty": 110,
+      "motion_type": "mixed",
+      "min_size": 50,
+      "max_size": 50,
+      "sell_price": 5000
+    },
+    {
+      "fish_id": "901",
+      "name": "Radioactive Carp",
+      "difficulty": 80,
+      "motion_type": "dart",
+      "min_size": 36,
+      "max_size": 36,
+      "sell_price": 1000
+    },
+    {
+      "fish_id": "902",
+      "name": "Glacierfish Jr.",
+      "difficulty": 100,
+      "motion_type": "mixed",
+      "min_size": 27,
+      "max_size": 27,
+      "sell_price": 1000
+    },
+    {
+      "fish_id": "Goby",
+      "name": "Goby",
+      "difficulty": 55,
+      "motion_type": "dart",
+      "min_size": 3,
+      "max_size": 12,
+      "sell_price": 150
+    }
+  ]
+}

@@ -23,11 +23,12 @@ from stardeep.protocol import FishingState
 TRACK_HEIGHT = 568.0
 FISH_MAX_POS = 532.0
 FISH_HALF_HEIGHT = 18.0
-BAR_UP_ACCEL = -0.25          # SDV units (px / tick^2, negative = up toward 0)
-BAR_GRAVITY = 0.25            # positive = down toward 568
-BAR_BOUNCE_FACTOR = -0.66
-BAR_DRAG_WHEN_PRESSING = 0.99
-BAR_STOP_THRESHOLD = 0.05
+BAR_UP_ACCEL = -0.25          # Exact SDV 1.6.15 IL constant (px / tick^2, negative = up)
+BAR_GRAVITY = 0.25            # Exact SDV 1.6.15 IL constant (positive = down)
+BAR_IN_BAR_ACCEL_SCALE = 0.6  # Exact SDV 1.6.15 IL: if (bobberInBar) gravity *= 0.6f
+BAR_BOUNCE_FACTOR = -(2.0 / 3.0)  # Exact SDV 1.6.15 IL: -speed * 2f / 3f on BOTH top & bottom
+BAR_DRAG_WHEN_PRESSING = 1.0  # SDV 1.6.15 applies no multiplicative velocity drag
+BAR_STOP_THRESHOLD = 0.0
 PROGRESS_GAIN_PER_TICK = 0.002
 PROGRESS_LOSS_PER_TICK = 0.003
 MIN_PROGRESS_INITIAL = 0.3
@@ -149,32 +150,32 @@ class FishingMicroSimulator:
         prev_progress = s.distance_from_catching
         max_bar = TRACK_HEIGHT - s.bobber_bar_height
 
-        # Update bobber bar kinematics
-        if hold_button:
-            s.bobber_bar_speed += self.config.bar_up_accel
-        else:
-            s.bobber_bar_speed += self.config.bar_gravity
+        # Update bobber bar kinematics (exact SDV 1.6.15 IL)
+        pull = self.config.bar_up_accel if hold_button else self.config.bar_gravity
+        if hold_button and pull < 0.0 and (s.bobber_bar_pos == 0.0 or s.bobber_bar_pos == max_bar):
+            s.bobber_bar_speed = 0.0
 
-        # Slightly damp velocity for numerical stability
-        s.bobber_bar_speed *= BAR_DRAG_WHEN_PRESSING
+        fish_center = s.bobber_pos + FISH_HALF_HEIGHT
+        bar_top = s.bobber_bar_pos
+        bar_bot = s.bobber_bar_pos + s.bobber_bar_height
+        in_bar = (bar_top <= fish_center <= bar_bot)
+        if in_bar:
+            pull *= BAR_IN_BAR_ACCEL_SCALE
+
+        s.bobber_bar_speed += pull
         s.bobber_bar_pos += s.bobber_bar_speed
 
         if s.bobber_bar_pos > max_bar:
             s.bobber_bar_pos = max_bar
-            if not hold_button:
-                s.bobber_bar_speed *= BAR_BOUNCE_FACTOR
-                if abs(s.bobber_bar_speed) < BAR_STOP_THRESHOLD:
-                    s.bobber_bar_speed = 0.0
-            else:
-                s.bobber_bar_speed = 0.0
+            s.bobber_bar_speed *= BAR_BOUNCE_FACTOR
         elif s.bobber_bar_pos < 0.0:
             s.bobber_bar_pos = 0.0
-            s.bobber_bar_speed = 0.0
+            s.bobber_bar_speed *= BAR_BOUNCE_FACTOR
 
         # Update fish trajectory
         self._update_fish()
 
-        # Check overlap (fish center +/- half height inside green bar)
+        # Check overlap after update (fish center +/- half height inside green bar)
         fish_center = s.bobber_pos + FISH_HALF_HEIGHT
         bar_top = s.bobber_bar_pos
         bar_bot = s.bobber_bar_pos + s.bobber_bar_height
@@ -269,19 +270,26 @@ class VectorizedFishingSim:
 
     def step(self, actions: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
         """actions: bool/int array of shape (num_envs,), 1=hold, 0=release."""
+        # Update bobber bar kinematics (exact SDV 1.6.15 IL)
         hold = np.asarray(actions, dtype=bool)
-        accel = np.where(hold, self.config.bar_up_accel, self.config.bar_gravity).astype(np.float32)
-        self.bar_speed = (self.bar_speed + accel) * BAR_DRAG_WHEN_PRESSING
+        pull = np.where(hold, self.config.bar_up_accel, self.config.bar_gravity).astype(np.float32)
+        at_wall = (self.bar_pos == 0.0) | (self.bar_pos == self.max_bar)
+        self.bar_speed = np.where(hold & (pull < 0.0) & at_wall, 0.0, self.bar_speed)
+
+        pre_fish_center = self.fish_pos + FISH_HALF_HEIGHT
+        pre_in_bar = (pre_fish_center >= self.bar_pos) & (pre_fish_center <= self.bar_pos + self.bar_height)
+        pull = np.where(pre_in_bar, pull * BAR_IN_BAR_ACCEL_SCALE, pull)
+
+        self.bar_speed = self.bar_speed + pull
         self.bar_pos += self.bar_speed
 
         hit_bottom = self.bar_pos > self.max_bar
         self.bar_pos = np.where(hit_bottom, self.max_bar, self.bar_pos)
-        self.bar_speed = np.where(hit_bottom & ~hold, self.bar_speed * BAR_BOUNCE_FACTOR, self.bar_speed)
-        self.bar_speed = np.where(hit_bottom & hold, 0.0, self.bar_speed)
+        self.bar_speed = np.where(hit_bottom, self.bar_speed * BAR_BOUNCE_FACTOR, self.bar_speed)
 
         hit_top = self.bar_pos < 0.0
         self.bar_pos = np.where(hit_top, 0.0, self.bar_pos)
-        self.bar_speed = np.where(hit_top, 0.0, self.bar_speed)
+        self.bar_speed = np.where(hit_top, self.bar_speed * BAR_BOUNCE_FACTOR, self.bar_speed)
 
         # Fish update
         retarget = (np.abs(self.fish_pos - self.fish_target) < 8.0) | (self.rng.random(self.num_envs) < 0.02)
@@ -332,7 +340,7 @@ def validate_against_trajectory(
     """Compare simulated bar kinematics against a recorded real-game BobberBar trace.
 
     Each entry in real_ticks should contain:
-    `bobber_bar_pos`, `bobber_bar_speed`, `hold` (bool).
+    `bobber_bar_pos`, `bobber_bar_speed`, `hold` (bool), and optionally `bobber_in_bar` (bool).
     """
     cfg = config or FishingConfig()
     if len(real_ticks) < 2:
@@ -345,14 +353,20 @@ def validate_against_trajectory(
         hold = bool(t0.get("hold", False))
         spd = float(t0["bobber_bar_speed"])
         pos = float(t0["bobber_bar_pos"])
-        spd = (spd + (cfg.bar_up_accel if hold else cfg.bar_gravity)) * BAR_DRAG_WHEN_PRESSING
+        in_bar = bool(t0.get("bobber_in_bar", False))
+        pull = cfg.bar_up_accel if hold else cfg.bar_gravity
+        if hold and pull < 0.0 and (pos == 0.0 or pos == max_bar):
+            spd = 0.0
+        if in_bar:
+            pull *= BAR_IN_BAR_ACCEL_SCALE
+        spd += pull
         pos += spd
         if pos > max_bar:
             pos = max_bar
-            spd = 0.0 if hold else spd * BAR_BOUNCE_FACTOR
+            spd *= BAR_BOUNCE_FACTOR
         elif pos < 0.0:
             pos = 0.0
-            spd = 0.0
+            spd *= BAR_BOUNCE_FACTOR
         pos_errors.append(abs(pos - float(t1["bobber_bar_pos"])))
         spd_errors.append(abs(spd - float(t1["bobber_bar_speed"])))
 

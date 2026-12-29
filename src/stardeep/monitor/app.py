@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import subprocess
 from typing import Any
 
 from fastapi import FastAPI, HTTPException
@@ -11,12 +12,19 @@ from pydantic import BaseModel
 
 from stardeep.agent import AgentRuntime
 from stardeep.knowledge import KnowledgeBase
-from stardeep.recording import analyze_trajectory
+from stardeep.ml import ModelHub
+from stardeep.recording import TrajectoryReader, analyze_trajectory
+from stardeep.world_model.paired import PairedRecordStore
 
 
 class ControlRequest(BaseModel):
-    command: str  # pause | resume | manual_on | manual_off | interrupt
+    command: str  # pause | resume | stop | manual_on | manual_off | interrupt
     payload: dict[str, Any] = {}
+
+
+class SkillSwitchRequest(BaseModel):
+    skill_name: str
+    impl_name: str
 
 
 class MonitorState:
@@ -35,6 +43,9 @@ class MonitorState:
         self.latest_benchmark: dict[str, Any] = {}
         self.latest_state: dict[str, Any] = {}
         self.kb = KnowledgeBase()
+        root = Path(__file__).resolve().parents[3]
+        self.model_hub = ModelHub(root / "data" / "experiments" / "models")
+        self.paired_store = PairedRecordStore(root / "data" / "experiments" / "paired_real_macro.jsonl")
 
     def push_log(self, category: str, message: str, data: dict[str, Any] | None = None) -> None:
         self.logs.append({"category": category, "message": message, "data": data or {}})
@@ -109,5 +120,59 @@ def create_monitor_app(state: MonitorState | None = None) -> FastAPI:
     @app.get("/api/knowledge")
     def get_knowledge() -> JSONResponse:
         return JSONResponse({"summary": hub.kb.to_natural_language(), "structured": hub.kb.data})
+
+    @app.get("/api/models")
+    def list_models() -> dict[str, Any]:
+        return {"models": hub.model_hub.list_models()}
+
+    @app.get("/api/resources")
+    def get_resources() -> dict[str, Any]:
+        gpu: dict[str, Any] = {}
+        try:
+            out = subprocess.check_output(
+                ["nvidia-smi", "--query-gpu=name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"],
+                stderr=subprocess.DEVNULL,
+                timeout=1.5,
+                text=True,
+            ).strip()
+            parts = [p.strip() for p in out.split(",")]
+            if len(parts) == 4:
+                gpu = {
+                    "name": parts[0],
+                    "vram_used_mb": float(parts[1]),
+                    "vram_total_mb": float(parts[2]),
+                    "util_pct": float(parts[3]),
+                }
+        except Exception:
+            pass
+        return {"gpu": gpu}
+
+    @app.get("/api/world_model")
+    def get_world_model_summary() -> dict[str, Any]:
+        return {"paired_error_summary": hub.paired_store.error_summary()}
+
+    @app.post("/api/skills/select")
+    def select_skill(req: SkillSwitchRequest) -> dict[str, Any]:
+        if hub.runtime is None:
+            raise HTTPException(status_code=409, detail="No AgentRuntime attached.")
+        try:
+            hub.runtime.skills.select_active(req.skill_name, req.impl_name)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+        hub.push_log("skill_switch", f"{req.skill_name} -> {req.impl_name}")
+        return {"ok": True, "skill_name": req.skill_name, "active_impl": req.impl_name}
+
+    @app.get("/api/trajectories/{filename}")
+    def replay_trajectory(filename: str, limit: int = 50) -> dict[str, Any]:
+        target = (hub.trajectories_dir / Path(filename).name).resolve()
+        if not target.exists() or target.parent != hub.trajectories_dir.resolve():
+            raise HTTPException(status_code=404, detail="Trajectory file not found.")
+        reader = TrajectoryReader(target)
+        steps = []
+        for i, s in enumerate(reader.iter_steps()):
+            if i >= max(1, min(500, limit)):
+                break
+            steps.append(s.model_dump(mode="json"))
+        return {"header": reader.read_header().model_dump(mode="json"), "steps_preview": steps}
 
     return app

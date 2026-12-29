@@ -180,6 +180,48 @@ GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，�
 
 ## 6. 下一阶段建议（Phase 1）
 
-1. 修复 `BobberBar` 内部轮询覆写 `buttonPressed` 的输入钩子，完成真实游戏内 `PDFishing` 实钓捕获与 `FishingMicroSimulator` 物理参数精确拟合。
-2. 利用 `VectorizedFishingSim`（~393 万 tick/s）训练首个轻量 `MLPFishing` / `PPOFishing` 策略，通过 `SkillRegistry` 无缝替换 `PDFishing` 并在真实游戏中评估泛化与 sim-to-real 差距。
-3. 扩充 `data/knowledge/` 至完整 SDV 1.6 物品/鱼类/矿洞数据，并补充跨模式真实存档确定性哈希回归测试。
+1. ~~修复 `BobberBar` 内部轮询覆写 `buttonPressed` 的输入钩子~~ → **已在 Phase 0.5 完成并验证 6/6 真实捕获！**
+2. 基于 `VectorizedFishingSim`（~393 万 tick/s）开展正式 PPO/RL 算法训练与多鱼种泛化实验（Phase 0.5 已跑通 GPU PyTorch 冒烟链路）。
+3. 补齐 30 分钟以上长时压测、室外大地图（Farm/Town/雨天）吞吐基准及多实例并发调度验证。
+
+---
+
+## 7. Phase 0.5 工程收尾与研究交接实测摘要
+
+详见研究交接文档：[RESEARCH_HANDOFF.md](../RESEARCH_HANDOFF.md)、原始数据：[phase05_live_verification.json](phase05_live_verification.json)、[ml_smoke_report.json](ml_smoke_report.json)。
+
+### 7.1 `BobberBar` 精确 IL 逆向与控制修复
+- 通过 Mono.Cecil 检查 SDV 1.6.15 `BobberBar.update()` IL，确认真实输入轮询调用 `Game1.isOneOfTheseKeysDown(KeyboardState, InputButton[])`（`useToolButton`）与 `Game1.oldMouseState`。在 `RunModeController` 中增加仅在 `BobberBar.update()` 执行期间生效的 Harmony 拦截，彻底解决外部 `hold_reel` 被覆写问题。
+- 同步对齐 `FishingMicroSimulator` 与 `VectorizedFishingSim` 的精确 IL 常数：加速度 `±0.25`、鱼在绿条内阻尼 **`×0.6`**、无全局速度衰减（`1.0`）、**上下双边界弹性反弹（`-2/3`）**、贴壁按住时速度清零。
+
+### 7.2 真实游戏 `PDFishing` 多鱼种 / 多等级捕获与误差验证
+
+| 鱼类 | 钓鱼等级 | 结果 | tick 数 | 最高进度 | 控制条位置 MAE |
+|------|----------|------|---------|----------|----------------|
+| `Carp` (142) | lv0 | ✅ `fish_caught` | 584 | 1.0 | **`0.0000 px`** |
+| `Carp` (142) | lv3 | ✅ `fish_caught` | 533 | 1.0 | **`0.0497 px`** |
+| `Sunfish` (145) | lv0 | ✅ `fish_caught` | 584 | 1.0 | **`0.0301 px`** |
+| `Sunfish` (145) | lv4 | ✅ `fish_caught` | 584 | 1.0 | **`0.0903 px`** |
+| `Largemouth Bass` (136) | lv5 | ✅ `fish_caught` | 584 | 1.0 | **`0.0602 px`** |
+| `Anchovy` (129) | lv3 | ✅ `fish_caught` | 536 | 1.0 | **`0.0988 px`** |
+
+实测经验加速度：`dv_rel = +0.2500`、`dv_hold = -0.2375`（`Carp lv3`），与 IL 理论值 `±0.25` 高度吻合（微小差异来自进条过渡帧 `×0.6` 阻尼）。
+
+### 7.3 真实游戏数据导出、跨日切换与 30 秒高倍速压测
+- **真实数据导出**：`data/knowledge/sdv_1_6_15_catalog.json`（来源：SDV 1.6.15 / SMAPI 4.5.2 运行时 `Game1.cropData`、`DataLoader.Fish`、`Game1.objectData`），含 **50 种作物、64 种可钓非蟹笼鱼、807 个物品**。
+- **跨日切换验证**：`Day 1 (Sun, luck=-0.016)` → `Day 2 (Sun, luck=+0.015)` → `Day 3 (Rain, luck=-0.052)` 正常推进。
+- **持续高倍速稳定性压测**（如实记录时长 **30.4 秒**，`turbo 64x` 无渲染，单 Mod）：
+  - 6 个 5 秒窗口 TPS：`24,460` / `21,130` / `19,462` / `19,677` / `20,338` / `22,063`（累计执行 **~64 万+ 逻辑 tick**）；
+  - 内存稳定在 **`286.7–327.4 MB`**（未见持续增长泄漏），零崩溃、零异常。
+
+### 7.4 独立 Python 3.13 `.venv` 与 GPU ML 冒烟验证
+- 环境：`.venv`（Python `3.13.6`）+ **`torch 2.11.0+cu128`**（`cuda: True`，`NVIDIA GeForce RTX 5060 Laptop GPU`）+ `gymnasium 1.4.0` + `pytest 9.2.0`。
+- 端到端冒烟（[train_fishing_smoke.py](file:///d:/Project/StarDeepValley/scripts/train_fishing_smoke.py)）：
+  - 采集 `15,762` 条 `PDFishing` 转移样本 → GPU 训练 `TinyFishingMLP(6→64→64→2)` 248 步（17.30s，峰值显存 **`17.57 MB`**），loss **`0.5641 → 0.2681 → 0.1638 → 0.1384`**；
+  - 经 `ModelHub` 保存与重载后，在 20 个未见留出种子上取得 **`17 / 20` (85%)** 捕获率；
+  - 热替换进 `SkillRegistry`（`MLPFishing`）并经 `AgentRuntime` + TCP 闭环成功捕获（`638` tick，奖励 `63.388`）。
+
+### 7.5 如实记录的未完成项（留给 Phase 1）
+- 30 分钟+ 长时稳定性回归、室外大地图（Farm/Town/雨天）吞吐基准、多实例并发端口管理器尚未实测。
+- `FishingMicroSimulator` 控制条运动已精确对齐，但鱼类随机运动轨迹仍为近似分布模型，sim-to-real 正式训练需配合域随机化。
+- `MLPFishing` 冒烟权重尚未在真实游戏 `BobberBar` 进程内跑多鱼种评估。

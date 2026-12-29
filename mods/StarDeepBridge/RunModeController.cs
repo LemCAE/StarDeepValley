@@ -105,11 +105,24 @@ public sealed class RunModeController
                 _monitor.Log("Could not locate Game1._update(GameTime); Step gating unavailable.", LogLevel.Warn);
             }
 
-            // Inject legal hold_reel state directly into BobberBar.buttonPressed after input polling.
+            // Inject legal hold_reel state directly into BobberBar's input polling cleanly.
             var bobberUpdate = AccessTools.Method(typeof(StardewValley.Menus.BobberBar), "update", new[] { typeof(GameTime) });
             if (bobberUpdate != null)
             {
-                _harmony.Patch(bobberUpdate, prefix: new HarmonyMethod(typeof(RunModeController), nameof(BobberBarUpdatePrefix)));
+                _harmony.Patch(
+                    bobberUpdate,
+                    prefix: new HarmonyMethod(typeof(RunModeController), nameof(BobberBarUpdatePrefix)),
+                    postfix: new HarmonyMethod(typeof(RunModeController), nameof(BobberBarUpdatePostfix))
+                );
+            }
+            var keysDown = AccessTools.Method(
+                typeof(Game1),
+                nameof(Game1.isOneOfTheseKeysDown),
+                new[] { typeof(Microsoft.Xna.Framework.Input.KeyboardState), typeof(InputButton[]) }
+            );
+            if (keysDown != null)
+            {
+                _harmony.Patch(keysDown, postfix: new HarmonyMethod(typeof(RunModeController), nameof(IsOneOfTheseKeysDownPostfix)));
             }
 
             if (drawMethod != null)
@@ -368,13 +381,43 @@ public sealed class RunModeController
     }
 
     private static ActionExecutor? _actionExecutor;
+    private static bool _insideBobberBarUpdate = false;
+    private static Microsoft.Xna.Framework.Input.MouseState _savedOldMouse;
+    private static bool _savedMouseValid = false;
+
     public void SetActionExecutor(ActionExecutor executor) => _actionExecutor = executor;
 
     private static void BobberBarUpdatePrefix(StardewValley.Menus.BobberBar __instance)
     {
-        if (_actionExecutor == null) return;
-        var f = AccessTools.Field(typeof(StardewValley.Menus.BobberBar), "buttonPressed");
-        f?.SetValue(__instance, _actionExecutor.IsHoldingReel);
+        if (_actionExecutor == null || !_actionExecutor.IsVirtualReelActive) return;
+        _insideBobberBarUpdate = true;
+        _savedOldMouse = Game1.oldMouseState;
+        _savedMouseValid = true;
+        // Neutralize physical mouse left button during virtual reel control so stray clicks never interfere.
+        Game1.oldMouseState = new Microsoft.Xna.Framework.Input.MouseState(
+            _savedOldMouse.X, _savedOldMouse.Y, _savedOldMouse.ScrollWheelValue,
+            Microsoft.Xna.Framework.Input.ButtonState.Released,
+            _savedOldMouse.MiddleButton, _savedOldMouse.RightButton,
+            _savedOldMouse.XButton1, _savedOldMouse.XButton2
+        );
+    }
+
+    private static void BobberBarUpdatePostfix()
+    {
+        if (_savedMouseValid)
+        {
+            Game1.oldMouseState = _savedOldMouse;
+            _savedMouseValid = false;
+        }
+        _insideBobberBarUpdate = false;
+    }
+
+    private static void IsOneOfTheseKeysDownPostfix(ref bool __result)
+    {
+        if (_insideBobberBarUpdate && _actionExecutor != null && _actionExecutor.IsVirtualReelActive)
+        {
+            __result = _actionExecutor.IsHoldingReel;
+        }
     }
 
     private static bool DrawPrefix()

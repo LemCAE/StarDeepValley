@@ -304,6 +304,9 @@ public sealed class ModEntry : Mod
                     return Error(req.RequestId, "WORLD_NOT_READY", "World must be ready to open BobberBar calibration.");
                 string fishId = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("fish_id", out var fEl) ? (fEl.GetString() ?? "145") : "145"; // 145 = Sunfish
                 float fishSize = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("fish_size", out var szEl) && szEl.TryGetSingle(out float sz) ? sz : 15f;
+                int fishingLevel = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("fishing_level", out var lvEl) && lvEl.TryGetInt32(out int lv) ? Math.Clamp(lv, 0, 10) : -1;
+                if (fishingLevel >= 0)
+                    Game1.player.fishingLevel.Value = fishingLevel;
                 var bar = new StardewValley.Menus.BobberBar(fishId, fishSize, false, new List<string>(), "", false, "", false);
                 Game1.activeClickableMenu = bar;
                 return new ProtocolResponse
@@ -315,6 +318,87 @@ public sealed class ModEntry : Mod
                         ["opened"] = true,
                         ["fish_id"] = fishId,
                         ["fish_size"] = fishSize,
+                        ["fishing_level"] = Game1.player.FishingLevel,
+                    },
+                };
+            }
+
+            case "advance_to_next_day":
+            {
+                if (!Context.IsWorldReady)
+                    return Error(req.RequestId, "WORLD_NOT_READY", "World must be ready.");
+                Game1.newDay = true;
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?>
+                    {
+                        ["triggered"] = true,
+                        ["day_before"] = Game1.dayOfMonth,
+                        ["season_before"] = Game1.currentSeason,
+                    },
+                };
+            }
+
+            case "dump_game_data":
+            {
+                // Exports real SDV 1.6.15 Data dictionaries (crops, fish, objects count) for KnowledgeBase grounding.
+                var cropsDict = Game1.cropData.ToDictionary(
+                    kv => kv.Key,
+                    kv => new Dictionary<string, object?>
+                    {
+                        ["harvest_item_id"] = kv.Value.HarvestItemId,
+                        ["seasons"] = kv.Value.Seasons.Select(s => s.ToString().ToLowerInvariant()).ToList(),
+                        ["days_in_phase"] = kv.Value.DaysInPhase,
+                        ["regrow_days"] = kv.Value.RegrowDays,
+                        ["harvest_min_stack"] = kv.Value.HarvestMinStack,
+                        ["harvest_max_stack"] = kv.Value.HarvestMaxStack,
+                    }
+                );
+                var fishRaw = DataLoader.Fish(Game1.content);
+                var objectsDict = Game1.objectData.ToDictionary(
+                    kv => kv.Key,
+                    kv => new Dictionary<string, object?>
+                    {
+                        ["name"] = kv.Value.Name,
+                        ["display_name"] = kv.Value.DisplayName,
+                        ["type"] = kv.Value.Type,
+                        ["category"] = kv.Value.Category,
+                        ["price"] = kv.Value.Price,
+                        ["edibility"] = kv.Value.Edibility,
+                    }
+                );
+                var targetPath = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("output_path", out var opEl)
+                    ? (opEl.GetString() ?? "")
+                    : "";
+                var dump = new Dictionary<string, object?>
+                {
+                    ["game_version"] = Game1.version,
+                    ["smapi_version"] = Constants.ApiVersion.ToString(),
+                    ["crops_count"] = cropsDict.Count,
+                    ["fish_count"] = fishRaw.Count,
+                    ["objects_count"] = objectsDict.Count,
+                    ["crops"] = cropsDict,
+                    ["fish_raw"] = fishRaw,
+                    ["objects"] = objectsDict,
+                };
+                if (!string.IsNullOrWhiteSpace(targetPath))
+                {
+                    Directory.CreateDirectory(Path.GetDirectoryName(targetPath)!);
+                    File.WriteAllText(targetPath, JsonSerializer.Serialize(dump));
+                }
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?>
+                    {
+                        ["exported"] = !string.IsNullOrWhiteSpace(targetPath),
+                        ["output_path"] = targetPath,
+                        ["crops_count"] = cropsDict.Count,
+                        ["fish_count"] = fishRaw.Count,
+                        ["objects_count"] = objectsDict.Count,
                     },
                 };
             }

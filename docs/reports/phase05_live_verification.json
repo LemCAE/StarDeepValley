@@ -1,0 +1,272 @@
+{
+  "timestamp": "2026-12-30T02:43:40",
+  "gpu_start": {
+    "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_used_mb": 1205.0,
+    "vram_total_mb": 8151.0,
+    "gpu_util_pct": 10.0
+  },
+  "hello": {
+    "bridge_version": "0.1.0",
+    "smapi_version": "4.5.2",
+    "game_version": "1.6.15",
+    "privileged_channel_enabled": true,
+    "save_isolated": true,
+    "save_guard_reason": "Isolated save directory verified: D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments",
+    "effective_saves_dir": "D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments\\active",
+    "run_mode": "realtime"
+  },
+  "game_data_dump": {
+    "exported": true,
+    "output_path": "D:\\Project\\StarDeepValley\\data\\knowledge\\sdv_1_6_15_raw_dump.json",
+    "crops_count": 50,
+    "fish_count": 74,
+    "objects_count": 807
+  },
+  "fishing_trials": [
+    {
+      "fish_id": "142",
+      "fish_name": "Carp",
+      "fishing_level": 0,
+      "ticks": 584,
+      "outcome": "fish_caught",
+      "max_progress": 1.0,
+      "min_bar_pos": 248.5,
+      "saw_upward_accel": true,
+      "bar_height": 96,
+      "dv_hold_outbar": null,
+      "dv_rel_outbar": null,
+      "dv_hold_inbar": -0.09878,
+      "dv_rel_inbar": 0.15,
+      "sim_validation_post_fade": {
+        "samples": 558,
+        "pos_mae": 0.0,
+        "speed_mae": 0.0301,
+        "pos_max_err": 0.0
+      }
+    },
+    {
+      "fish_id": "142",
+      "fish_name": "Carp",
+      "fishing_level": 3,
+      "ticks": 533,
+      "outcome": "fish_caught",
+      "max_progress": 1.0,
+      "min_bar_pos": 134.15,
+      "saw_upward_accel": true,
+      "bar_height": 120,
+      "dv_hold_outbar": -0.2375,
+      "dv_rel_outbar": 0.25,
+      "dv_hold_inbar": -0.12197,
+      "dv_rel_inbar": 0.15,
+      "sim_validation_post_fade": {
+        "samples": 507,
+        "pos_mae": 0.0497,
+        "speed_mae": 0.0152,
+        "pos_max_err": 0.5
+      }
+    },
+    {
+      "fish_id": "145",
+      "fish_name": "Sunfish",
+      "fishing_level": 0,
+      "ticks": 584,
+      "outcome": "fish_caught",
+      "max_progress": 1.0,
+      "min_bar_pos": 207.4,
+      "saw_upward_accel": true,
+      "bar_height": 96,
+      "dv_hold_outbar": null,
+      "dv_rel_outbar": null,
+      "dv_hold_inbar": -0.09924,
+      "dv_rel_inbar": 0.15,
+      "sim_validation_post_fade": {
+        "samples": 558,
+        "pos_mae": 0.0301,
+        "speed_mae": 0.0301,
+        "pos_max_err": 0.15
+      }
+    },
+    {
+      "fish_id": "145",
+      "fish_name": "Sunfish",
+      "fishing_level": 4,
+      "ticks": 584,
+      "outcome": "fish_caught",
+      "max_progress": 1.0,
+      "min_bar_pos": 182.15,
+      "saw_upward_accel": true,
+      "bar_height": 128,
+      "dv_hold_outbar": null,
+      "dv_rel_outbar": null,
+      "dv_hold_inbar": -0.15,
+      "dv_rel_inbar": 0.09955,
+      "sim_validation_post_fade": {
+        "samples": 558,
+        "pos_mae": 0.0903,
+        "speed_mae": 0.0301,
+        "pos_max_err": 0.45
+      }
+    },
+    {
+      "fish_id": "136",
+      "fish_name": "Largemouth Bass",
+      "fishing_level": 5,
+      "ticks": 584,
+      "outcome": "fish_caught",
+      "max_progress": 1.0,
+      "min_bar_pos": 154.05,
+      "saw_upward_accel": true,
+      "bar_height": 136,
+      "dv_hold_outbar": null,
+      "dv_rel_outbar": null,
+      "dv_hold_inbar": -0.09847,
+      "dv_rel_inbar": 0.15,
+      "sim_validation_post_fade": {
+        "samples": 558,
+        "pos_mae": 0.0602,
+        "speed_mae": 0.0301,
+        "pos_max_err": 0.3
+      }
+    },
+    {
+      "fish_id": "129",
+      "fish_name": "Anchovy",
+      "fishing_level": 3,
+      "ticks": 536,
+      "outcome": "fish_caught",
+      "max_progress": 1.0,
+      "min_bar_pos": 169.5,
+      "saw_upward_accel": true,
+      "bar_height": 120,
+      "dv_hold_outbar": -0.23,
+      "dv_rel_outbar": 0.23889,
+      "dv_hold_inbar": -0.12208,
+      "dv_rel_inbar": 0.15046,
+      "sim_validation_post_fade": {
+        "samples": 510,
+        "pos_mae": 0.0988,
+        "speed_mae": 0.0155,
+        "pos_max_err": 1.0
+      }
+    }
+  ],
+  "cross_day_rollover": [
+    {
+      "day": 1,
+      "days_played": 1,
+      "weather": "Sun",
+      "luck": -0.016
+    },
+    {
+      "day": 2,
+      "days_played": 2,
+      "weather": "Sun",
+      "luck": 0.015
+    },
+    {
+      "day": 3,
+      "days_played": 3,
+      "weather": "Rain",
+      "luck": -0.052
+    }
+  ],
+  "soak_test_30s": [
+    {
+      "window_idx": 1,
+      "elapsed_sec": 5.0,
+      "ticks_in_window": 122368,
+      "tps": 24460.2,
+      "memory_mb": 294.6,
+      "drawn": 4,
+      "skipped": 1908,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1477.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 2.0
+      }
+    },
+    {
+      "window_idx": 2,
+      "elapsed_sec": 10.08,
+      "ticks_in_window": 107200,
+      "tps": 21129.6,
+      "memory_mb": 307.4,
+      "drawn": 4,
+      "skipped": 1671,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1274.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 2.0
+      }
+    },
+    {
+      "window_idx": 3,
+      "elapsed_sec": 15.13,
+      "ticks_in_window": 98368,
+      "tps": 19462.2,
+      "memory_mb": 286.7,
+      "drawn": 4,
+      "skipped": 1533,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1538.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 26.0
+      }
+    },
+    {
+      "window_idx": 4,
+      "elapsed_sec": 20.26,
+      "ticks_in_window": 100928,
+      "tps": 19676.6,
+      "memory_mb": 287.3,
+      "drawn": 4,
+      "skipped": 1573,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1308.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 1.0
+      }
+    },
+    {
+      "window_idx": 5,
+      "elapsed_sec": 25.32,
+      "ticks_in_window": 102848,
+      "tps": 20337.6,
+      "memory_mb": 295.4,
+      "drawn": 2,
+      "skipped": 1605,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1353.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 12.0
+      }
+    },
+    {
+      "window_idx": 6,
+      "elapsed_sec": 30.45,
+      "ticks_in_window": 113216,
+      "tps": 22063.2,
+      "memory_mb": 327.4,
+      "drawn": 6,
+      "skipped": 1763,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1407.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 12.0
+      }
+    }
+  ],
+  "gpu_end": {
+    "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_used_mb": 1407.0,
+    "vram_total_mb": 8151.0,
+    "gpu_util_pct": 12.0
+  }
+}

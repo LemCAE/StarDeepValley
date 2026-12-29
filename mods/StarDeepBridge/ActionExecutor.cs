@@ -20,11 +20,24 @@ public sealed class ActionExecutor
     };
 
     private bool _holdingReel = false;
+    private bool _virtualReelActive = false;
     private int _moveDir = -1; // -1=none, 0=up, 1=right, 2=down, 3=left
     private int _actionTicksRemaining = 0;
 
-    public void SetHoldReel(bool hold) => _holdingReel = hold;
+    public void SetHoldReel(bool hold)
+    {
+        _holdingReel = hold;
+        _virtualReelActive = true;
+    }
+
+    public void ClearVirtualReel()
+    {
+        _holdingReel = false;
+        _virtualReelActive = false;
+    }
+
     public bool IsHoldingReel => _holdingReel;
+    public bool IsVirtualReelActive => _virtualReelActive;
 
     public void TickInputs()
     {
@@ -112,7 +125,7 @@ public sealed class ActionExecutor
 
             case "hold_reel":
                 bool hold = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("hold", out var hEl) && hEl.GetBoolean();
-                _holdingReel = hold;
+                SetHoldReel(hold);
                 return Result(actionId, true, level, actionType, repeatTicks, null, $"hold_reel={hold}");
 
             case "use_tool":
@@ -126,6 +139,7 @@ public sealed class ActionExecutor
                 return Result(actionId, true, level, actionType, 1, null, "interact invoked");
 
             case "close_menu":
+                ClearVirtualReel();
                 if (Game1.activeClickableMenu != null)
                 {
                     Game1.exitActiveMenu();

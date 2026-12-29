@@ -1,0 +1,25 @@
+{
+  "torch_version": "2.11.0+cu128",
+  "device": "cuda",
+  "peak_vram_mb": 17.57,
+  "checkpoint_path": "D:\\Project\\StarDeepValley\\data\\experiments\\models\\fishing_mlp_smoke_v0\\weights.pt",
+  "loaded_model_id": "fishing_mlp_smoke_v0",
+  "dataset_size": 15762,
+  "losses": [
+    0.56409,
+    0.26807,
+    0.16376,
+    0.13836
+  ],
+  "heldout_sim_wins_20": 17,
+  "agent_runtime_outcome": {
+    "task_id": "fishing_1",
+    "skill_name": "fishing",
+    "impl_name": "MLPFishing",
+    "succeeded": true,
+    "ticks_elapsed": 638,
+    "cumulative_reward": 63.388,
+    "reason": "fish_caught",
+    "interrupted": false
+  }
+}
