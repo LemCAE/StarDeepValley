@@ -2,7 +2,9 @@
 
 以《星露谷物语》（Stardew Valley 1.6.15 / SMAPI 4.5.2）为实验环境的机器学习与分层智能体研究平台。
 
-当前进入 Phase 1。先读[研究路线与实验索引](docs/RESEARCH.md)和[接管审查及 F01–F06 结果](docs/reports/PHASE1_FISHING.md)。原 Phase 0.5 的 6/6 来自新档首钓场景，普通难度见 F04。F05 校准了接触判据，整局模拟与真机仍有明显差距。
+当前进入 Phase 2。先读[研究路线与实验索引](docs/RESEARCH.md)和[鱼路、作物选择与漏浇风险实验](docs/reports/F07_K00-K03.md)。F07 已用独立真机小游戏评价，K00 取自游戏商店，K01–K03 为受控模拟。运行 `scripts/watering_view.py K03a` 可从本地确认记录和权重生成离线回看页。
+
+[接管审查与 F01–F06](docs/reports/PHASE1_FISHING.md) 保留了原始基线与迁移诊断。Phase 0.5 的 6/6 来自新档首钓场景，普通难度见 F04 和 F07。
 
 核心原则：
 - 学习型智能体为核心，规则策略作为知识引导、专家示范与性能基线。

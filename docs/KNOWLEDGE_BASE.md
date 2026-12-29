@@ -1,6 +1,10 @@
 # 游戏知识库与专家策略说明
 
-结构化权威数据源：[data/knowledge/game_knowledge_v0_1.json](../data/knowledge/game_knowledge_v0_1.json)
+原专家与宏观模拟器沿用 [game_knowledge_v0_1.json](../data/knowledge/game_knowledge_v0_1.json)。其中的路线和估价用于历史基线。
+
+Phase 2 的 `regular_offers()` 按种子 ID 合并 [1.6.15 作物目录](../data/knowledge/sdv_1_6_15_catalog.json) 的生长、再生、售价、最低产量和 [K00 首年皮埃尔商店报价](../data/knowledge/seed_shop_1_6_15.json)。种价取商店报价，目录的 `estimated_seed_cost` 只作旧估算。商店采样固定首年第一日并改变季节，不能推及特殊活动、后续年份和其他商店。日期筛选只覆盖常规周三与主要节日。
+
+收获次数与单株净收益是给定照料条件下的派生量。K03 的漏浇概率来自合成实验，未作为游戏事实入库。见[知识特征与风险实验](reports/F07_K00-K03.md)。
 
 ## 1. 模块职责
 
