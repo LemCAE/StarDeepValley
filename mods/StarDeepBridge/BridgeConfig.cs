@@ -12,4 +12,5 @@ public sealed class BridgeConfig
     public int SkipDrawEveryN { get; set; } = 0; // 0 = normal draw, >0 = draw 1 of N frames, -1 = skip all (turbo)
     public int LocalMapWindowRadius { get; set; } = 10;
     public bool EnableHarmonyPatches { get; set; } = true;
+    public bool RunInBackground { get; set; } = true;
 }

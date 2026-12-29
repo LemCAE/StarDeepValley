@@ -108,6 +108,21 @@ GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，�
 | 9 | 基础运行监控、测试与使用文档 | ✅ | FastAPI 监控、16/16 单测、`README`/`PROTOCOL`/`REPORT` |
 | 10 | 个人游戏存档不受实验影响 | ✅ | Harmony 重定向至 `data/saves/stardeep_experiments/active` |
 
+### 2.7 后台/最小化失焦运行验证（`RunInBackground=true`）
+
+在 `BridgeConfig` 中默认开启 `RunInBackground: true`，于 `RunModeController.EnforceBackgroundRunning()` 自动设置：
+- `Game1.options.pauseWhenOutOfFocus = false`（禁用原版失焦暂停）；
+- `GameRunner.instance.InactiveSleepTime = TimeSpan.Zero`（消除 MonoGame 失焦时的帧间休眠，避免拖垮 `Turbo` 吞吐）。
+- **未**全局伪造 `Game1.IsActive`，避免后台运行时误读取你在其他窗口里的鼠标/键盘输入。
+
+通过 Win32 `ShowWindow(SW_MINIMIZE)` 真正最小化游戏与 SMAPI 窗口并失焦后实测：
+- 标志位：`run_in_background=True`、`pause_when_out_of_focus=False`、`inactive_sleep_ms=0`、`is_window_active=False`
+- **后台 `Realtime` 1x**：**`60.5 TPS`**（`active_end=False`）
+- **后台 `Turbo` 16x (`skip=-1`)**：**`6,744.0 TPS`（112.4×）**，`drawn=0, skipped=843`（`active_end=False`）
+- **后台合法移动动作**：`(576.0, 608.0) -> (465.12, 608.0)`（`moved=True`）
+
+> 附注：同次非最小化 `Turbo` 16x 测试曾观测到 **`14,232.0 TPS`（237.2×）**，具体吞吐会受窗口状态、场景复杂度及系统调度波动影响。
+
 ## 3. 开发过程中发现并修复的问题
 
 1. **`protocol/__init__.py` 漏导 `FishingState` / `FarmState`** → 已补齐导出。

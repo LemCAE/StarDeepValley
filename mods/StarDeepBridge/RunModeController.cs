@@ -51,6 +51,25 @@ public sealed class RunModeController
     public long DrawnFramesTotal => _drawnFramesTotal;
     public long SkippedFramesTotal => _skippedFramesTotal;
     public bool HarmonyApplied { get; private set; }
+    public bool RunInBackground => _config.RunInBackground;
+
+    public void EnforceBackgroundRunning()
+    {
+        if (!_config.RunInBackground)
+            return;
+
+        try
+        {
+            if (Game1.options != null && Game1.options.pauseWhenOutOfFocus)
+                Game1.options.pauseWhenOutOfFocus = false;
+            if (GameRunner.instance != null && GameRunner.instance.InactiveSleepTime != TimeSpan.Zero)
+                GameRunner.instance.InactiveSleepTime = TimeSpan.Zero;
+        }
+        catch
+        {
+            // Options or GameRunner may not be initialized yet during earliest startup.
+        }
+    }
 
     public void SetPausedPump(Action callback) => _onPausedPump = callback;
 
@@ -154,6 +173,7 @@ public sealed class RunModeController
                 if (_mode != "turbo")
                     Game1.game1.TargetElapsedTime = FixedStep;
             }
+            EnforceBackgroundRunning();
         }
         catch (Exception ex)
         {
@@ -211,13 +231,22 @@ public sealed class RunModeController
             ["ticks_per_second"] = Math.Round(tps, 2),
             ["window_seconds"] = Math.Round(elapsedSec, 2),
             ["memory_mb"] = Math.Round(Environment.WorkingSet / (1024.0 * 1024.0), 1),
+            ["run_in_background"] = _config.RunInBackground,
+            ["pause_when_out_of_focus"] = Game1.options?.pauseWhenOutOfFocus,
+            ["inactive_sleep_ms"] = GameRunner.instance != null ? GameRunner.instance.InactiveSleepTime.TotalMilliseconds : -1,
+            ["is_window_active"] = GameRunner.instance?.IsActive ?? false,
         };
     }
 
     private static bool UpdatePrefix(Game1 __instance, ref GameTime gameTime)
     {
         var ctrl = _instance;
-        if (ctrl == null || ctrl._inSubStep || !Context.IsWorldReady)
+        if (ctrl == null || ctrl._inSubStep)
+            return true;
+
+        ctrl.EnforceBackgroundRunning();
+
+        if (!Context.IsWorldReady)
             return true;
 
         if (ctrl._paused)

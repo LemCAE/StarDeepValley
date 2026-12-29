@@ -8,5 +8,6 @@
   "SpeedMultiplier": 1,
   "SkipDrawEveryN": 0,
   "LocalMapWindowRadius": 10,
-  "EnableHarmonyPatches": true
+  "EnableHarmonyPatches": true,
+  "RunInBackground": true
 }
