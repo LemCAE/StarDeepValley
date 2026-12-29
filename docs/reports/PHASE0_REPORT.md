@@ -123,6 +123,27 @@ GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，�
 
 > 附注：同次非最小化 `Turbo` 16x 测试曾观测到 **`14,232.0 TPS`（237.2×）**，具体吞吐会受窗口状态、场景复杂度及系统调度波动影响。
 
+### 2.8 渲染瓶颈排查与真·无渲染加速（`SuppressDraw` + 关 VSync + 委托缓存）
+
+排查发现旧版 `Turbo` 仅跳过了 `Game1._draw`，但仍存在三项瓶颈：**VSync 未关闭**、**`UpdatePostfix` 每子步执行 `MethodInfo.Invoke` 反射**、以及 **MonoGame `EndDraw`/`Present` 仍每帧执行**。
+
+优化后（[RunModeController.cs](file:///d:/Project/StarDeepValley/mods/StarDeepBridge/RunModeController.cs)：`Turbo` 模式关闭 `SynchronizeWithVerticalRetrace`、缓存 `Action<Game1, GameTime>` 委托、调用 MonoGame 原生 `GameRunner.SuppressDraw()` 彻底跳过 `DoDraw`/`Present`、子步上限提至 512×），经 [bench_zero_render.py](file:///d:/Project/StarDeepValley/scripts/bench_zero_render.py) 在真实存档（`FarmHouse`，15 个 Mods，每档 2.0s）实测：
+
+| 场景 / 模式 | 实测 TPS | 相对 60 FPS 倍率 | drawn / skipped | 显存 / GPU |
+|-------------|----------|-----------------|-----------------|------------|
+| 前台 `realtime` 1x | **60.0** | **1.0×** | 121 / 0 | 1,485 MiB / 37% |
+| 前台 `turbo` 16x (`skip=10`*) | **15,519.1** | **258.7×** | 194 / 1,747 | 1,485 MiB / 34% |
+| 前台 `turbo` 16x (无渲染) | **15,908.2** | **265.1×** | 8 / 1,982 | 1,475 MiB / 27% |
+| 前台 `turbo` 64x (无渲染) | **21,523.4** | **358.7×** | 2 / 671 | 1,475 MiB / 25% |
+| 前台 `turbo` 128x (无渲染) | **22,356.5** | **372.6×** | 1 / 349 | 1,471 MiB / 26% |
+| 前台 `turbo` 256x (无渲染) | **22,397.1** | **373.3×** | 1 / 175 | 1,471 MiB / 39% |
+| 后台最小化 `turbo` 16x (`skip=10`*) | **15,964.9** | **266.1×** | 207 / 1,790 | 1,580 MiB / 39% |
+| 后台最小化 `turbo` 16x (无渲染) | **17,669.4** | **294.5×** | 0 / 2,211 | 1,579 MiB / 35% |
+| 后台最小化 `turbo` 64x (无渲染) | **20,927.9** | **348.8×** | 0 / 655 | 1,578 MiB / 38% |
+| **后台最小化 `turbo` 256x (无渲染)** | **23,082.2** | **384.7×** | **1 / 180** | **1,578 MiB / 27%** |
+
+*\*说明：`SetMode("turbo", 16, 0)` 在代码内自动规范化为 `skip=10`（每 10 帧绘制 1 帧）。对比 10% 绘制与 0 绘制：16x 下无渲染前台快 +2.5%、后台快 +10.7%；当子步提至 128x–256x 后，单实例已达 **~22.4k–23.1k TPS CPU 逻辑瓶颈**（`Game1._update` 与其他 14 个 SMAPI Mods 的 tick 开销）。*
+
 ## 3. 开发过程中发现并修复的问题
 
 1. **`protocol/__init__.py` 漏导 `FishingState` / `FarmState`** → 已补齐导出。

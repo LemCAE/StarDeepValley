@@ -33,6 +33,10 @@ public sealed class RunModeController
     private long _metricsStartTicks = 0;
 
     private static readonly TimeSpan FixedStep = TimeSpan.FromTicks(166_667); // ~16.6667ms (60 TPS)
+    private static Action<Game1, GameTime>? _updateDelegate;
+    private bool _savedVsync = true;
+    private bool _vsyncOverridden = false;
+    private bool _useSuppressDraw = true;
 
     public RunModeController(BridgeConfig config, IMonitor monitor)
     {
@@ -89,6 +93,7 @@ public sealed class RunModeController
 
             if (updateMethod != null)
             {
+                _updateDelegate = (Action<Game1, GameTime>)Delegate.CreateDelegate(typeof(Action<Game1, GameTime>), updateMethod);
                 _harmony.Patch(
                     updateMethod,
                     prefix: new HarmonyMethod(typeof(RunModeController), nameof(UpdatePrefix)),
@@ -136,7 +141,7 @@ public sealed class RunModeController
             normalized = "realtime";
 
         _mode = normalized;
-        _speedMultiplier = Math.Clamp(speedMultiplier, 1, 60);
+        _speedMultiplier = Math.Clamp(speedMultiplier, 1, 512);
         _skipDrawEveryN = skipDrawEveryN;
 
         if (_mode == "step")
@@ -172,6 +177,28 @@ public sealed class RunModeController
                 Game1.game1.IsFixedTimeStep = _mode != "turbo";
                 if (_mode != "turbo")
                     Game1.game1.TargetElapsedTime = FixedStep;
+            }
+            if (Game1.graphics != null)
+            {
+                if (_mode == "turbo")
+                {
+                    if (!_vsyncOverridden)
+                    {
+                        _savedVsync = Game1.graphics.SynchronizeWithVerticalRetrace;
+                        _vsyncOverridden = true;
+                    }
+                    if (Game1.graphics.SynchronizeWithVerticalRetrace)
+                    {
+                        Game1.graphics.SynchronizeWithVerticalRetrace = false;
+                        Game1.graphics.ApplyChanges();
+                    }
+                }
+                else if (_vsyncOverridden)
+                {
+                    Game1.graphics.SynchronizeWithVerticalRetrace = _savedVsync;
+                    Game1.graphics.ApplyChanges();
+                    _vsyncOverridden = false;
+                }
             }
             EnforceBackgroundRunning();
         }
@@ -291,22 +318,41 @@ public sealed class RunModeController
 
         ctrl.OnLogicTick();
 
+        // Suppress MonoGame DoDraw/BeginDraw/EndDraw/Present on skipped frames for true zero-render speed.
+        if (ctrl._useSuppressDraw && GameRunner.instance != null && Game1.activeClickableMenu == null)
+        {
+            if (ctrl._skipDrawEveryN < 0)
+            {
+                GameRunner.instance.SuppressDraw();
+                Interlocked.Increment(ref ctrl._skippedFramesTotal);
+            }
+            else if (ctrl._skipDrawEveryN > 0)
+            {
+                long idx = Interlocked.Increment(ref ctrl._drawCounter);
+                if (idx % ctrl._skipDrawEveryN != 0)
+                {
+                    GameRunner.instance.SuppressDraw();
+                    Interlocked.Increment(ref ctrl._skippedFramesTotal);
+                }
+            }
+        }
+
         if (ctrl._mode is not ("fast_forward" or "turbo") || ctrl._speedMultiplier <= 1)
             return;
 
-        // Run (speedMultiplier - 1) additional fixed-dt logic ticks inside the same frame.
+        // Run (speedMultiplier - 1) additional fixed-dt logic ticks inside the same frame using cached delegate.
         ctrl._inSubStep = true;
         try
         {
-            var updateMethod = AccessTools.Method(typeof(Game1), "_update", new[] { typeof(GameTime) });
-            if (updateMethod == null) return;
+            var del = _updateDelegate;
+            if (del == null) return;
 
             var total = gameTime.TotalGameTime;
             for (int i = 1; i < ctrl._speedMultiplier; i++)
             {
                 total += FixedStep;
                 var subGameTime = new GameTime(total, FixedStep);
-                updateMethod.Invoke(__instance, new object[] { subGameTime });
+                del(__instance, subGameTime);
                 ctrl.OnLogicTick();
             }
         }
@@ -337,9 +383,20 @@ public sealed class RunModeController
         if (ctrl == null || ctrl._inDrawSkip || !Context.IsWorldReady)
             return true;
 
-        // Always render when a menu/title is active if skipDrawEveryN > 0 to avoid lazy init issues.
         if (ctrl._skipDrawEveryN == 0)
         {
+            Interlocked.Increment(ref ctrl._drawnFramesTotal);
+            return true;
+        }
+
+        // When SuppressDraw is active, skipped frames never reach DrawPrefix.
+        if (ctrl._useSuppressDraw && Game1.activeClickableMenu == null)
+        {
+            if (ctrl._skipDrawEveryN < 0)
+            {
+                Interlocked.Increment(ref ctrl._skippedFramesTotal);
+                return false;
+            }
             Interlocked.Increment(ref ctrl._drawnFramesTotal);
             return true;
         }
