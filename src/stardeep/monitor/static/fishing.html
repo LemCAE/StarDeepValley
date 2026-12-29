@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StarDeep Valley · F04 钓鱼轨迹</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff5f6;color:#103746;font:15px/1.6 "Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1320px;margin:0 auto;padding:4vh 4vw}
+header,.row,.tools,footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+header{padding-bottom:16px;border-bottom:2px solid #153e50}header b{font:600 21px Bahnschrift,sans-serif}
+h1{font-size:clamp(26px,3.3vw,42px);line-height:1.26;margin:28px 0 9px;letter-spacing:-.04em}
+p{margin:4px 0;color:#456673}h2{font-size:18px;margin:0}
+.grid{display:grid;grid-template-columns:342px minmax(0,1fr);gap:28px;margin-top:28px}
+aside{padding-top:12px}table{width:100%;text-align:center;border-spacing:4px 5px;font:16px Bahnschrift,"Microsoft YaHei UI",sans-serif}
+th{font-size:13px;font-weight:500}th:first-child{text-align:left}
+button,select{font:inherit;cursor:pointer;color:inherit;border-radius:5px;border:none;padding:7px 12px;background:#e3edef}
+td button{height:40px;width:100%;padding:0;background:var(--color)}button:hover{filter:brightness(.94)}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ed9323;outline-offset:2px}
+button[aria-pressed=true]{outline:2px solid #103746;outline-offset:1px}
+tfoot td{padding:9px 0;font-weight:600}small,footer{font-size:13px}
+section{background:#113547;border-radius:12px;color:white;padding:20px 24px}
+select{max-width:100%;font-size:14px;background:#214b5d}
+.legend{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0 7px;font-size:13px}
+.legend span:before{content:"";display:inline-block;width:13px;height:7px;background:currentColor;margin-right:5px}
+canvas{width:100%;height:310px;display:block;cursor:crosshair;touch-action:pan-y}
+input{width:100%;margin:4px 0 12px;accent-color:#ffc465;cursor:pointer}
+output{font:16px Bahnschrift,"Microsoft YaHei UI",sans-serif}
+.tools button{color:#0e3546;background:#b7dfed;padding:6px 12px}
+.tools button:first-child{background:#ffcb72;min-width:72px}
+footer{margin-top:20px;color:#456673}
+@media(max-width:930px){.grid{grid-template-columns:1fr;gap:12px}aside{grid-row:2}section{padding:16px}canvas{height:260px}main{padding:18px 4vw}}
+</style>
+<main>
+<header><b>StarDeep Valley</b><small>F04　真实游戏 · BobberBar　/　1.6.15</small></header>
+<h1>钓鱼控制轨迹</h1>
+<p>点击矩阵中的捕获次数，查看同一鱼种与策略的 8 局记录。拖动时间轴，检查鱼位、按键和进度的变化。</p>
+<div class="grid">
+<aside>
+<div class="row"><h2>捕获次数</h2><small>每格 8 局 · 等级 0 和 5 各 4 局</small></div>
+<table id="matrix"></table>
+<p><small>PD 为原专家，旧版为冒烟 MLP。BC6 模仿 PD，CEM3 直接搜索策略参数。各局鱼路随机，不能逐局配对比较。</small></p>
+</aside>
+<section>
+<div class="row"><h2 id="name"></h2><select id="trial" aria-label="选择回合"></select></div>
+<div class="legend"><span style="color:#ffcb72">鱼位</span><span style="color:#72d6aa">控制条范围</span><span style="color:#92dafa">捕获进度</span><span style="color:#ddd1ff">按住</span></div>
+<canvas id="plot" aria-label="按时间绘制的鱼位、控制条、进度和动作"></canvas>
+<input type="range" id="tick" min="0" value="0" aria-label="回合内帧序号">
+<div class="tools"><div><button id="play">播放</button> <button id="prev" aria-label="上一帧">−1</button> <button id="next" aria-label="下一帧">+1</button></div>
+<output id="readout"></output></div>
+</section>
+</div>
+<footer><span>独立实验场景 · 不含抛竿和入包　|　按 60 帧/秒回看</span><span>鱼位按观测值加 18 px 示意，进度取本帧执行后实测值。</span></footer>
+</main>
+<script>
+const data=/*TRIALS*/[], el=id=>document.getElementById(id)
+const fish={145:'太阳鱼',144:'狗鱼',143:'鲶鱼',149:'章鱼',130:'金枪鱼',128:'河豚'}
+const methods={pd:'PD',smoke:'旧版',bc6:'BC6',cem3:'CEM3'}, results={caught:'捕获',escaped:'脱钩',timeout:'超时'}
+const trial=el('trial'),slider=el('tick'),canvas=el('plot'),ctx=canvas.getContext('2d')
+const rows=data.map(d=>d.summary),wins=arr=>arr.filter(r=>r.outcome==='caught').length
+const matrix=el('matrix'),head=matrix.createTHead().insertRow()
+for(const text of ['鱼种',...Object.values(methods)])head.appendChild(document.createElement('th')).textContent=text
+let track,barHeight,playing=false,timer
+const body=matrix.createTBody()
+for(const f of ['145','144','130','143','128','149']){
+ const row=body.insertRow()
+ row.appendChild(document.createElement('th')).textContent=fish[f]
+ for(const m in methods){
+  const group=rows.filter(r=>r.fish===f&&r.method===m),count=wins(group)
+  const btn=row.insertCell().appendChild(document.createElement('button'))
+  btn.textContent=count
+  btn.style.setProperty('--color',['#fbcdb8','#ffdfcb','#f6e7d9','#e1ebeb','#c6e3de','#9bd6c5','#78c4b3','#5ab7a5','#23826f'][count])
+  if(count===8)btn.style.color='white'
+  btn.setAttribute('aria-label',fish[f]+' '+methods[m]+' 捕获 '+count+' 局')
+  btn.onclick=()=>{
+   stop()
+   matrix.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b===btn))
+   el('name').textContent=fish[f]+'　'+methods[m]
+   trial.replaceChildren(...group.map(r=>new Option('#'+r.index+'　等级 '+r.level+'　'+results[r.outcome]+'　'+r.ticks+' 帧',r.index)))
+   choose()
+  }
+ }
+}
+const total=matrix.createTFoot().insertRow()
+total.appendChild(document.createElement('th')).textContent='共 48 局'
+for(const m in methods)total.insertCell().textContent=wins(rows.filter(r=>r.method===m))
+function stop(){playing=false;cancelAnimationFrame(timer);el('play').textContent='播放'}
+function choose(){
+ stop()
+ const record=data.find(d=>d.summary.index===+trial.value)
+ track=record.trace;barHeight=96+8*record.summary.level
+ slider.max=track.length-1;slider.value=Math.floor(track.length*.4);draw()
+}
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,d=devicePixelRatio
+ canvas.width=w*d;canvas.height=h*d;ctx.scale(d,d)
+ const i=+slider.value,a=track[i],x=j=>j*(w-2)/(track.length-1)+1,y=v=>7+v/568*(h-109),p=r=>h-36-r[7]*47
+ function line(points,color,weight=1,fill=false){
+  ctx.beginPath()
+  for(const [px,py] of points)ctx.lineTo(px,py)
+  if(fill){ctx.fillStyle=color;ctx.fill()}else{ctx.strokeStyle=color;ctx.lineWidth=weight;ctx.stroke()}
+ }
+ for(let n=0;n<=4;n++)line([[0,y(n*142)],[w,y(n*142)]],'#305262')
+ line([...track.map((r,j)=>[x(j),y(r[2])]),...track.map((r,j)=>[x(j),y(r[2]+barHeight)]).reverse()],'#337966',1,true)
+ line(track.map((r,j)=>[x(j),y(r[1]+18)]),'#ffcb72',2)
+ line(track.map((r,j)=>[x(j),p(r)]),'#92dafa',2)
+ ctx.fillStyle='#ddd1ff'
+ track.forEach((r,j)=>{if(r[6])ctx.fillRect(x(j),h-19,Math.max(1,w/track.length),9)})
+ line([[x(i),0],[x(i),h]],'#ffffffaa')
+ ctx.beginPath();ctx.arc(x(i),y(a[1]+18),4,0,2*Math.PI);ctx.fillStyle='#fff';ctx.fill()
+ el('readout').textContent=(i+1)+' / '+track.length+' 帧　'+(a[6]?'按住':'松开')+'　进度 '+(a[7]*100).toFixed(1)+'%'
+}
+function seek(i){stop();slider.value=i;draw()}
+slider.oninput=()=>seek(+slider.value)
+canvas.onclick=e=>seek(Math.round(e.offsetX/canvas.clientWidth*(track.length-1)))
+el('prev').onclick=()=>seek(+slider.value-1)
+el('next').onclick=()=>seek(+slider.value+1)
+el('play').onclick=()=>{
+ if(playing)return stop()
+ if(+slider.value===+slider.max)slider.value=0
+ playing=true;el('play').textContent='暂停'
+ const t=performance.now(),start=+slider.value
+ function frame(now){
+  slider.value=start+Math.floor((now-t)*.06);draw()
+  if(+slider.value>=+slider.max)return stop()
+  timer=requestAnimationFrame(frame)
+ }
+ timer=requestAnimationFrame(frame)
+}
+trial.onchange=choose
+window.onresize=draw
+body.rows[5].cells[4].firstChild.click()
+</script>
+</html>
