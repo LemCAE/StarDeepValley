@@ -23,6 +23,7 @@ data/trajectories/*.jsonl
 data/trajectories/*.parquet
 data/experiments/*.db
 data/experiments/runs/
+data/experiments/models/
 *.log
 
 # Keep directory markers
