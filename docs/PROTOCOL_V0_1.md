@@ -1,0 +1,63 @@
+# 通信协议规范 v0.1.0
+
+## 1. 传输层
+
+- Phase 0 默认传输：`127.0.0.1:17890` 本地回环 **TCP + NDJSON**（UTF-8 单行 JSON + `\n`）。
+- 选型依据：零额外依赖、易于抓包和调试、C# `System.Text.Json` 与 Python `orjson` 均原生高速支持。
+- 预留扩展：客户端与服务端均抽象 `Transport` 接口，后续在性能基准证明序列化/TCP 成为瓶颈时，可无缝替换为 Named Pipe 或 Memory-Mapped File 共享内存通道。
+
+## 2. 消息信封
+
+### 请求 (`ProtocolRequest`)
+```json
+{
+  "protocol_version": "0.1.0",
+  "request_id": "a1b2c3d4e5f6",
+  "type": "get_state | submit_action | batch | pause | resume | step | reset | set_mode | admin | heartbeat | hello | metrics",
+  "timestamp": 1735500000.123,
+  "payload": {}
+}
+```
+
+### 响应 (`ProtocolResponse`)
+```json
+{
+  "protocol_version": "0.1.0",
+  "request_id": "a1b2c3d4e5f6",
+  "ok": true,
+  "error_code": null,
+  "error_message": null,
+  "timestamp": 1735500000.124,
+  "payload": {},
+  "events": []
+}
+```
+
+## 3. 版本兼容策略
+
+- 主版本或次版本不一致（如 `0.1.x` vs `0.2.x`）时，握手阶段 (`hello`) 明确返回 `VERSION_MISMATCH`。
+- 修订号（patch）向后兼容。
+
+## 4. 状态按需裁剪 (`observation_scope`)
+
+| Scope | 包含字段 | 典型消费者 |
+|-------|----------|-----------|
+| `minimal` | 基础玩家状态（无背包明细）、时间、菜单、事件 | 监控心跳、轻量规划 |
+| `compact` | 玩家（含背包）、时间、钓鱼、任务、菜单、事件 | 通用任务调度 |
+| `fishing` | 玩家、时间、钓鱼小游戏物理状态 | `Fishing` 技能策略 |
+| `farming` | 玩家、时间、农田/作物/洒水器/加工机、地图 | `Farming` 技能策略 |
+| `mine` | 玩家、时间、矿洞/怪物/矿石、地图 | `Mining` 技能策略 |
+| `social` | 玩家、时间、NPC 位置/好感/日程、任务 | 社交与日程规划 |
+| `full` | 全部结构化字段 | 数据记录、回放、调试 |
+
+任何面向正式智能体的观测都会过滤 `FORBIDDEN_AGENT_KEYS`（如 `rng_internal`、`rng_seed`、`future_events`、`debug_only`、`env_admin`）。
+
+## 5. 动作分级与特权隔离
+
+- `AgentAction`：`A0`（按键/移动/持杆）、`A1`（移动至坐标/交互/选栏）、`A2`（钓鱼/耕地/播种/浇水/收获）、`A3`（任务）、`A4`（长期目标）。Pydantic 校验显式拒绝 `admin.*`、`cheat.*`、`set_money`、`give_item`、`reset` 等特权指令。
+- `AdminCommand`：仅用于环境管理通道（`reset`、`load_scenario`、`pause`、`resume`、`step`、`set_mode`、`snapshot`），且服务端默认 `privileged_channel_enabled=false`。
+
+## 6. 批处理与事件推送
+
+- `batch` 请求一次发送多条 `ProtocolRequest`，降低 RTT 开销；
+- 游戏内事件（`day_started`、`fish_caught`、`item_added`、`menu_changed`、`location_warped`、`mode_changed`、`reset_completed` 等）随响应的 `events` 数组增量返回，避免独立轮询。

@@ -1,0 +1,55 @@
+# StarDeep Valley Phase 0 默认配置
+
+protocol_version: "0.1.0"
+seed: 42
+
+bridge:
+  transport: "tcp_ndjson"       # 预留: shared_memory / pipe
+  host: "127.0.0.1"
+  port: 17890
+  timeout_seconds: 5.0
+  heartbeat_interval_seconds: 2.0
+  max_reconnect_attempts: 5
+  reconnect_backoff_seconds: 0.5
+  privileged_channel_enabled: false   # 正式智能体必须为 false
+
+run_mode:
+  mode: "step"                  # realtime | step | fast_forward | turbo
+  speed_multiplier: 1           # FastForward 倍率 (1..30)
+  skip_draw_every_n: 0          # 0=正常渲染, >0=每 N 帧渲染 1 帧 (Turbo 实验开关)
+  disable_audio: false
+  target_fps: 60
+
+saves:
+  personal_saves_guard: true
+  isolated_saves_dir: "data/saves/stardeep_experiments"
+  default_scenario: "spring_day1_standard"
+
+env:
+  time_granularity: "action"    # tick | action | skill | task | hour | day
+  observation_scope: "compact"  # minimal | compact | fishing | farming | mine | full
+  max_steps_per_episode: 10000
+
+reward:
+  mode: "multi_objective"
+  weights:
+    cash_delta: 1.0
+    inventory_value_delta: 0.0   # 默认 0，防止与出售收入重复计算；按实验开启
+    planted_crop_ev_delta: 0.0   # 若启用，需使用势函数塑形
+    skill_xp_delta: 0.05
+    task_completion: 5.0
+    energy_penalty: -0.01
+    time_penalty: -0.002
+    invalid_action_penalty: -0.2
+  use_potential_shaping: true
+  discount_gamma: 0.99
+
+recording:
+  enabled: true
+  output_dir: "data/trajectories"
+  format: "jsonl"
+  flush_every_n_steps: 50
+
+monitor:
+  host: "127.0.0.1"
+  port: 18765

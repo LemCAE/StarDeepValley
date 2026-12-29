@@ -1,0 +1,36 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "stardeep"
+version = "0.1.0"
+description = "StarDeep Valley — Machine Learning & Agent Research Platform for Stardew Valley"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = [
+    "numpy>=1.26",
+    "pydantic>=2.6",
+    "PyYAML>=6.0",
+    "orjson>=3.9",
+]
+
+[project.optional-dependencies]
+monitor = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+gym = [
+    "gymnasium>=0.29",
+]
+dev = [
+    "pytest>=8.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

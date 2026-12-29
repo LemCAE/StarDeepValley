@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+dist/
+build/
+
+# .NET / C#
+mods/**/bin/
+mods/**/obj/
+*.user
+*.suo
+
+# Runtime data & local saves (never commit real saves or large trajectories)
+data/saves/
+data/trajectories/*.jsonl
+data/trajectories/*.parquet
+data/experiments/*.db
+data/experiments/runs/
+*.log
+
+# Keep directory markers
+!data/trajectories/.gitkeep
+!data/experiments/.gitkeep
+
+# IDE / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

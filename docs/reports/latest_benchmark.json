@@ -1,0 +1,86 @@
+{
+  "loopback": {
+    "label": "loopback_mock_tcp_ndjson",
+    "steps_per_mode": 300,
+    "timestamp": "2026-12-30T02:11:03",
+    "pid": 35120,
+    "gpu": {
+      "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+      "vram_used_mb": 1147.0,
+      "vram_total_mb": 8151.0,
+      "gpu_util_pct": 2.0
+    },
+    "modes": {
+      "realtime": {
+        "elapsed_sec": 0.1031,
+        "env_steps_per_sec": 2911.11,
+        "logic_ticks_per_sec": 2911.11,
+        "reset_ms": 0.503,
+        "rtt": {
+          "mean_ms": 0.1151,
+          "p50_ms": 0.1123,
+          "p95_ms": 0.1989,
+          "p99_ms": 0.2499
+        },
+        "state_hash": "a4e236da4f418419"
+      },
+      "step": {
+        "elapsed_sec": 0.1023,
+        "env_steps_per_sec": 2933.78,
+        "logic_ticks_per_sec": 2933.78,
+        "reset_ms": 0.414,
+        "rtt": {
+          "mean_ms": 0.1146,
+          "p50_ms": 0.1143,
+          "p95_ms": 0.1809,
+          "p99_ms": 0.279
+        },
+        "state_hash": "a4e236da4f418419"
+      },
+      "fast_forward": {
+        "elapsed_sec": 0.1044,
+        "env_steps_per_sec": 2874.33,
+        "logic_ticks_per_sec": 2874.33,
+        "reset_ms": 0.328,
+        "rtt": {
+          "mean_ms": 0.1169,
+          "p50_ms": 0.1154,
+          "p95_ms": 0.1878,
+          "p99_ms": 0.2812
+        },
+        "state_hash": "a4e236da4f418419"
+      },
+      "turbo": {
+        "elapsed_sec": 0.1067,
+        "env_steps_per_sec": 2811.68,
+        "logic_ticks_per_sec": 2811.68,
+        "reset_ms": 0.286,
+        "rtt": {
+          "mean_ms": 0.119,
+          "p50_ms": 0.117,
+          "p95_ms": 0.1999,
+          "p99_ms": 0.2828
+        },
+        "state_hash": "a4e236da4f418419"
+      }
+    },
+    "consistency": {
+      "all_modes_identical": true,
+      "hashes": {
+        "realtime": "a4e236da4f418419",
+        "step": "a4e236da4f418419",
+        "fast_forward": "a4e236da4f418419",
+        "turbo": "a4e236da4f418419"
+      }
+    }
+  },
+  "micro_sim": {
+    "label": "fishing_micro_simulator",
+    "single_ticks_per_sec": 72544.5,
+    "single_elapsed_sec": 0.2757,
+    "vectorized_num_envs": 256,
+    "vectorized_total_ticks": 256000,
+    "vectorized_ticks_per_sec": 3934768.9,
+    "vectorized_elapsed_sec": 0.0651
+  }
+}
