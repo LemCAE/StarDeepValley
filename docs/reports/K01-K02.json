@@ -1,0 +1,730 @@
+{
+  "run": "K01a",
+  "manifest": {
+    "pilot": false,
+    "torch": "2.11.0+cu128",
+    "numpy": "2.6.0",
+    "splits": {
+      "train": 120001,
+      "validation": 120002,
+      "date": 120003,
+      "crop": 120004,
+      "joint": 120005,
+      "shelf": 120006
+    },
+    "hashes": {
+      "data\\knowledge\\sdv_1_6_15_catalog.json": "acef3898bd4d5a4390590108b4ba979f0543828e92b72bfcd5824e6d39e8fc25",
+      "data\\knowledge\\seed_shop_1_6_15.json": "673b27375adab51f4ba4fc3b33b7360a271346be407438cbac1c19cff2c7e37d",
+      "scripts\\crop_choice.py": "3e221e7ddc68d68b6e017bf6692889502ca38386d398ede9fac1ec2c43aa96e9",
+      "src\\stardeep\\ml\\crop_choice.py": "456acf72ad7b51cc3792bbc203a99c0b25bae3b49fef2bace79191a9f755ed44",
+      "src\\stardeep\\knowledge\\crops.py": "891c53f9839f22122733cac361c91ddd4eee8d4f5757d0daa5b86673f1fc7a95",
+      "src\\stardeep\\sim\\crop_plan.py": "b6b6e57b4e292c1e8689990ad5a84d83673d758376e813652bac31a45b313602"
+    }
+  },
+  "results": {
+    "date": {
+      "random": {
+        "regret": 857.535807,
+        "optimal": 0.257812,
+        "mean_net": 283.203125,
+        "loss_rate": 0.254557,
+        "regret_p90": 2305.0,
+        "seed_regret": [
+          857.5358
+        ]
+      },
+      "first_daily": {
+        "regret": 424.267578,
+        "optimal": 0.729167,
+        "mean_net": 716.471354,
+        "loss_rate": 0.0,
+        "regret_p90": 1312.5,
+        "seed_regret": [
+          424.2676
+        ]
+      },
+      "exact": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "mean_net": 1140.738932,
+        "loss_rate": 0.0,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "identity_384": {
+        "regret": 123.168403,
+        "optimal": 0.815321,
+        "mean_net": 1017.57053,
+        "loss_rate": 0.057292,
+        "regret_p90": 195.833333,
+        "seed_regret": [
+          110.9928,
+          131.1589,
+          127.3535
+        ]
+      },
+      "identity_4096": {
+        "regret": 52.435981,
+        "optimal": 0.919271,
+        "mean_net": 1088.302951,
+        "loss_rate": 0.041667,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          53.0046,
+          57.1257,
+          47.1777
+        ]
+      },
+      "facts_384": {
+        "regret": 104.92947,
+        "optimal": 0.833116,
+        "mean_net": 1035.809462,
+        "loss_rate": 0.053385,
+        "regret_p90": 124.166667,
+        "seed_regret": [
+          104.3294,
+          99.3815,
+          111.0775
+        ]
+      },
+      "facts_4096": {
+        "regret": 53.676215,
+        "optimal": 0.917318,
+        "mean_net": 1087.062717,
+        "loss_rate": 0.041884,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          51.709,
+          56.3867,
+          52.9329
+        ]
+      },
+      "harvests_384": {
+        "regret": 85.332031,
+        "optimal": 0.85829,
+        "mean_net": 1055.406901,
+        "loss_rate": 0.044488,
+        "regret_p90": 70.833333,
+        "seed_regret": [
+          84.8828,
+          76.4909,
+          94.6224
+        ]
+      },
+      "harvests_4096": {
+        "regret": 37.373047,
+        "optimal": 0.944661,
+        "mean_net": 1103.365885,
+        "loss_rate": 0.032552,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          33.252,
+          42.1224,
+          36.7448
+        ]
+      },
+      "margin_384": {
+        "regret": 11.062283,
+        "optimal": 0.927951,
+        "mean_net": 1129.676649,
+        "loss_rate": 0.002821,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          9.3099,
+          11.9596,
+          11.9173
+        ]
+      },
+      "margin_4096": {
+        "regret": 17.128906,
+        "optimal": 0.970052,
+        "mean_net": 1123.610026,
+        "loss_rate": 0.013455,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          18.3236,
+          19.2643,
+          13.7988
+        ]
+      },
+      "facts_no_id_384": {
+        "regret": 163.98329,
+        "optimal": 0.771701,
+        "mean_net": 976.755642,
+        "loss_rate": 0.053819,
+        "regret_p90": 337.5,
+        "seed_regret": [
+          169.1927,
+          164.7428,
+          158.0143
+        ]
+      },
+      "facts_no_id_4096": {
+        "regret": 57.4273,
+        "optimal": 0.907118,
+        "mean_net": 1083.311632,
+        "loss_rate": 0.046441,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          49.8926,
+          63.457,
+          58.9323
+        ]
+      },
+      "margin_no_id_384": {
+        "regret": 8.321398,
+        "optimal": 0.913411,
+        "mean_net": 1132.417535,
+        "loss_rate": 0.000434,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          6.6178,
+          9.7135,
+          8.6328
+        ]
+      },
+      "margin_no_id_4096": {
+        "regret": 3.90408,
+        "optimal": 0.981988,
+        "mean_net": 1136.834852,
+        "loss_rate": 0.001953,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          0.5078,
+          0.9635,
+          10.2409
+        ]
+      }
+    },
+    "crop": {
+      "random": {
+        "regret": 1041.48763,
+        "optimal": 0.274089,
+        "mean_net": 376.630859,
+        "loss_rate": 0.252604,
+        "regret_p90": 2680.0,
+        "seed_regret": [
+          1041.4876
+        ]
+      },
+      "first_daily": {
+        "regret": 413.323568,
+        "optimal": 0.713542,
+        "mean_net": 1004.794922,
+        "loss_rate": 0.0,
+        "regret_p90": 1295.0,
+        "seed_regret": [
+          413.3236
+        ]
+      },
+      "exact": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "mean_net": 1418.11849,
+        "loss_rate": 0.0,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "identity_384": {
+        "regret": 407.661675,
+        "optimal": 0.576389,
+        "mean_net": 1010.456814,
+        "loss_rate": 0.041233,
+        "regret_p90": 1453.333333,
+        "seed_regret": [
+          400.8757,
+          401.0872,
+          421.0221
+        ]
+      },
+      "identity_4096": {
+        "regret": 333.702257,
+        "optimal": 0.636068,
+        "mean_net": 1084.416233,
+        "loss_rate": 0.044054,
+        "regret_p90": 1197.5,
+        "seed_regret": [
+          314.0202,
+          335.9375,
+          351.1491
+        ]
+      },
+      "facts_384": {
+        "regret": 317.557509,
+        "optimal": 0.639106,
+        "mean_net": 1100.560981,
+        "loss_rate": 0.034071,
+        "regret_p90": 1157.5,
+        "seed_regret": [
+          325.293,
+          319.4954,
+          307.8841
+        ]
+      },
+      "facts_4096": {
+        "regret": 228.676215,
+        "optimal": 0.724392,
+        "mean_net": 1189.442274,
+        "loss_rate": 0.02691,
+        "regret_p90": 808.333333,
+        "seed_regret": [
+          239.349,
+          219.3392,
+          227.3405
+        ]
+      },
+      "harvests_384": {
+        "regret": 250.934245,
+        "optimal": 0.695747,
+        "mean_net": 1167.184245,
+        "loss_rate": 0.017795,
+        "regret_p90": 844.166667,
+        "seed_regret": [
+          240.8854,
+          270.6576,
+          241.2598
+        ]
+      },
+      "harvests_4096": {
+        "regret": 149.059245,
+        "optimal": 0.800347,
+        "mean_net": 1269.059245,
+        "loss_rate": 0.006944,
+        "regret_p90": 496.666667,
+        "seed_regret": [
+          157.041,
+          140.6315,
+          149.5052
+        ]
+      },
+      "margin_384": {
+        "regret": 64.867622,
+        "optimal": 0.869358,
+        "mean_net": 1353.250868,
+        "loss_rate": 0.0,
+        "regret_p90": 120.833333,
+        "seed_regret": [
+          61.6048,
+          68.7207,
+          64.2773
+        ]
+      },
+      "margin_4096": {
+        "regret": 40.373264,
+        "optimal": 0.917752,
+        "mean_net": 1377.745226,
+        "loss_rate": 0.000217,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          45.6543,
+          35.765,
+          39.7005
+        ]
+      },
+      "facts_no_id_384": {
+        "regret": 211.066623,
+        "optimal": 0.777344,
+        "mean_net": 1207.051866,
+        "loss_rate": 0.053168,
+        "regret_p90": 696.666667,
+        "seed_regret": [
+          217.1289,
+          234.4434,
+          181.6276
+        ]
+      },
+      "facts_no_id_4096": {
+        "regret": 164.185113,
+        "optimal": 0.801432,
+        "mean_net": 1253.933377,
+        "loss_rate": 0.02474,
+        "regret_p90": 488.333333,
+        "seed_regret": [
+          147.9232,
+          211.0579,
+          133.5742
+        ]
+      },
+      "margin_no_id_384": {
+        "regret": 36.544054,
+        "optimal": 0.938368,
+        "mean_net": 1381.574436,
+        "loss_rate": 0.000651,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          28.2129,
+          43.7109,
+          37.7083
+        ]
+      },
+      "margin_no_id_4096": {
+        "regret": 6.912977,
+        "optimal": 0.971788,
+        "mean_net": 1411.205512,
+        "loss_rate": 0.0,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          5.1497,
+          5.1725,
+          10.4167
+        ]
+      }
+    },
+    "joint": {
+      "random": {
+        "regret": 996.074219,
+        "optimal": 0.283854,
+        "mean_net": 335.244141,
+        "loss_rate": 0.249349,
+        "regret_p90": 2500.0,
+        "seed_regret": [
+          996.0742
+        ]
+      },
+      "first_daily": {
+        "regret": 390.664062,
+        "optimal": 0.688151,
+        "mean_net": 940.654297,
+        "loss_rate": 0.0,
+        "regret_p90": 1212.5,
+        "seed_regret": [
+          390.6641
+        ]
+      },
+      "exact": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "mean_net": 1331.318359,
+        "loss_rate": 0.0,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "identity_384": {
+        "regret": 407.600911,
+        "optimal": 0.571181,
+        "mean_net": 923.717448,
+        "loss_rate": 0.058811,
+        "regret_p90": 1380.0,
+        "seed_regret": [
+          397.627,
+          409.1569,
+          416.0189
+        ]
+      },
+      "identity_4096": {
+        "regret": 328.971354,
+        "optimal": 0.634549,
+        "mean_net": 1002.347005,
+        "loss_rate": 0.063151,
+        "regret_p90": 1200.0,
+        "seed_regret": [
+          319.5768,
+          327.9395,
+          339.3978
+        ]
+      },
+      "facts_384": {
+        "regret": 346.828342,
+        "optimal": 0.618707,
+        "mean_net": 984.490017,
+        "loss_rate": 0.058377,
+        "regret_p90": 1247.5,
+        "seed_regret": [
+          352.041,
+          340.166,
+          348.278
+        ]
+      },
+      "facts_4096": {
+        "regret": 244.317491,
+        "optimal": 0.699219,
+        "mean_net": 1087.000868,
+        "loss_rate": 0.052734,
+        "regret_p90": 887.5,
+        "seed_regret": [
+          254.222,
+          239.6484,
+          239.082
+        ]
+      },
+      "harvests_384": {
+        "regret": 296.861979,
+        "optimal": 0.66059,
+        "mean_net": 1034.45638,
+        "loss_rate": 0.046224,
+        "regret_p90": 1080.0,
+        "seed_regret": [
+          298.9062,
+          301.1133,
+          290.5664
+        ]
+      },
+      "harvests_4096": {
+        "regret": 214.455295,
+        "optimal": 0.74349,
+        "mean_net": 1116.863064,
+        "loss_rate": 0.041667,
+        "regret_p90": 753.333333,
+        "seed_regret": [
+          219.7233,
+          211.4323,
+          212.2103
+        ]
+      },
+      "margin_384": {
+        "regret": 82.534722,
+        "optimal": 0.843967,
+        "mean_net": 1248.783637,
+        "loss_rate": 0.002821,
+        "regret_p90": 244.166667,
+        "seed_regret": [
+          83.5612,
+          81.6536,
+          82.3893
+        ]
+      },
+      "margin_4096": {
+        "regret": 66.532118,
+        "optimal": 0.882812,
+        "mean_net": 1264.786241,
+        "loss_rate": 0.017578,
+        "regret_p90": 75.833333,
+        "seed_regret": [
+          70.2344,
+          64.1895,
+          65.1725
+        ]
+      },
+      "facts_no_id_384": {
+        "regret": 262.750651,
+        "optimal": 0.7398,
+        "mean_net": 1068.567708,
+        "loss_rate": 0.073568,
+        "regret_p90": 883.333333,
+        "seed_regret": [
+          264.9837,
+          312.4707,
+          210.7975
+        ]
+      },
+      "facts_no_id_4096": {
+        "regret": 199.169922,
+        "optimal": 0.756727,
+        "mean_net": 1132.148438,
+        "loss_rate": 0.060981,
+        "regret_p90": 675.0,
+        "seed_regret": [
+          172.3796,
+          244.528,
+          180.6022
+        ]
+      },
+      "margin_no_id_384": {
+        "regret": 27.73546,
+        "optimal": 0.934245,
+        "mean_net": 1303.582899,
+        "loss_rate": 0.0,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          22.9785,
+          28.9388,
+          31.2891
+        ]
+      },
+      "margin_no_id_4096": {
+        "regret": 12.562934,
+        "optimal": 0.963976,
+        "mean_net": 1318.755425,
+        "loss_rate": 0.003472,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          8.0632,
+          6.5072,
+          23.1185
+        ]
+      }
+    },
+    "shelf": {
+      "random": {
+        "regret": 1786.155599,
+        "optimal": 0.098307,
+        "mean_net": 399.527995,
+        "loss_rate": 0.298828,
+        "regret_p90": 4772.5,
+        "seed_regret": [
+          1786.1556
+        ]
+      },
+      "first_daily": {
+        "regret": 759.527995,
+        "optimal": 0.566406,
+        "mean_net": 1426.155599,
+        "loss_rate": 0.0,
+        "regret_p90": 2510.0,
+        "seed_regret": [
+          759.528
+        ]
+      },
+      "exact": {
+        "regret": 0.0,
+        "optimal": 1.0,
+        "mean_net": 2185.683594,
+        "loss_rate": 0.0,
+        "regret_p90": 0.0,
+        "seed_regret": [
+          0.0
+        ]
+      },
+      "identity_384": {
+        "regret": 672.120226,
+        "optimal": 0.367622,
+        "mean_net": 1513.563368,
+        "loss_rate": 0.041233,
+        "regret_p90": 1982.5,
+        "seed_regret": [
+          664.7493,
+          672.526,
+          679.0853
+        ]
+      },
+      "identity_4096": {
+        "regret": 442.985026,
+        "optimal": 0.501519,
+        "mean_net": 1742.698568,
+        "loss_rate": 0.032986,
+        "regret_p90": 1393.333333,
+        "seed_regret": [
+          428.4603,
+          452.4609,
+          448.0339
+        ]
+      },
+      "facts_384": {
+        "regret": 672.936198,
+        "optimal": 0.376736,
+        "mean_net": 1512.747396,
+        "loss_rate": 0.041884,
+        "regret_p90": 1963.333333,
+        "seed_regret": [
+          672.5684,
+          654.1341,
+          692.1061
+        ]
+      },
+      "facts_4096": {
+        "regret": 442.855903,
+        "optimal": 0.517361,
+        "mean_net": 1742.827691,
+        "loss_rate": 0.033854,
+        "regret_p90": 1396.666667,
+        "seed_regret": [
+          456.2467,
+          427.1549,
+          445.166
+        ]
+      },
+      "harvests_384": {
+        "regret": 529.261068,
+        "optimal": 0.440321,
+        "mean_net": 1656.422526,
+        "loss_rate": 0.02908,
+        "regret_p90": 1617.5,
+        "seed_regret": [
+          526.7188,
+          540.2148,
+          520.8496
+        ]
+      },
+      "harvests_4096": {
+        "regret": 227.902561,
+        "optimal": 0.703776,
+        "mean_net": 1957.781033,
+        "loss_rate": 0.024523,
+        "regret_p90": 871.666667,
+        "seed_regret": [
+          224.7298,
+          214.3327,
+          244.6452
+        ]
+      },
+      "margin_384": {
+        "regret": 213.376736,
+        "optimal": 0.668186,
+        "mean_net": 1972.306858,
+        "loss_rate": 0.001302,
+        "regret_p90": 798.333333,
+        "seed_regret": [
+          214.2773,
+          237.3307,
+          188.5221
+        ]
+      },
+      "margin_4096": {
+        "regret": 88.13151,
+        "optimal": 0.820964,
+        "mean_net": 2097.552083,
+        "loss_rate": 0.007812,
+        "regret_p90": 301.666667,
+        "seed_regret": [
+          90.7617,
+          95.5827,
+          78.0501
+        ]
+      },
+      "facts_no_id_384": {
+        "regret": 565.143229,
+        "optimal": 0.472656,
+        "mean_net": 1620.540365,
+        "loss_rate": 0.040799,
+        "regret_p90": 1777.5,
+        "seed_regret": [
+          568.2161,
+          582.7734,
+          544.4401
+        ]
+      },
+      "facts_no_id_4096": {
+        "regret": 294.004991,
+        "optimal": 0.609809,
+        "mean_net": 1891.678602,
+        "loss_rate": 0.037109,
+        "regret_p90": 1057.5,
+        "seed_regret": [
+          252.4544,
+          346.582,
+          282.9785
+        ]
+      },
+      "margin_no_id_384": {
+        "regret": 140.338542,
+        "optimal": 0.769314,
+        "mean_net": 2045.345052,
+        "loss_rate": 0.0,
+        "regret_p90": 414.166667,
+        "seed_regret": [
+          83.8184,
+          159.4043,
+          177.793
+        ]
+      },
+      "margin_no_id_4096": {
+        "regret": 30.524089,
+        "optimal": 0.909939,
+        "mean_net": 2155.159505,
+        "loss_rate": 0.001519,
+        "regret_p90": 5.833333,
+        "seed_regret": [
+          23.9355,
+          31.1686,
+          36.4681
+        ]
+      }
+    }
+  }
+}

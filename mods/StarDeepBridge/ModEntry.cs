@@ -347,6 +347,32 @@ public sealed class ModEntry : Mod
                 };
             }
 
+            case "probe_seed_shop":
+            {
+                if (!Context.IsWorldReady || Game1.year != 1 || Game1.dayOfMonth != 1 || !_runMode.Paused)
+                    return Error(req.RequestId, "INVALID_SCENARIO", "Use a paused isolated first-day lab.");
+                // Query the game's normal stock builder. No purchases or clock advances.
+                var original = Game1.season;
+                var prices = new Dictionary<string, object?>();
+                try
+                {
+                    foreach (var season in new[] { Season.Spring, Season.Summer, Season.Fall, Season.Winter })
+                    {
+                        Game1.season = season;
+                        var stock = StardewValley.Internal.ShopBuilder.GetShopStock("SeedShop");
+                        prices[Game1.currentSeason] = stock
+                            .Where(pair => pair.Key is Item item && Game1.cropData.ContainsKey(item.ItemId)
+                                && pair.Value.TradeItem == null && pair.Value.Stock > 0)
+                            .ToDictionary(pair => ((Item)pair.Key).ItemId, pair => pair.Value.Price);
+                    }
+                }
+                finally
+                {
+                    Game1.season = original;
+                }
+                return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = prices };
+            }
+
             case "dump_game_data":
             {
                 // Exports real SDV 1.6.15 Data dictionaries (crops, fish, objects count) for KnowledgeBase grounding.
