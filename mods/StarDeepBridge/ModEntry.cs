@@ -22,6 +22,7 @@ public sealed class ModEntry : Mod
         _saveGuard.ApplySaveRedirectPatch(ModManifest.UniqueID);
         _stateExtractor = new StateExtractor(_config, _runMode);
         _actionExecutor = new ActionExecutor();
+        _runMode.SetActionExecutor(_actionExecutor);
         _server = new TcpBridgeServer(_config, Monitor, HandleRequest);
         _runMode.SetPausedPump(() => _server.DrainMainThreadQueue());
 
@@ -204,7 +205,145 @@ public sealed class ModEntry : Mod
         if (!_config.PrivilegedChannelEnabled)
             return Error(req.RequestId, "PRIVILEGED_DISABLED", "Privileged admin channel is disabled.");
 
-        return HandleAdminReset(req);
+        if (!_saveGuard.IsCurrentSaveIsolated(out string guardReason))
+            return Error(req.RequestId, "SAVE_GUARD_BLOCKED", guardReason);
+
+        string cmdType = req.Payload.ValueKind == JsonValueKind.Object && req.Payload.TryGetProperty("command_type", out var ctEl)
+            ? (ctEl.GetString() ?? "").Trim().ToLowerInvariant()
+            : "reset";
+        JsonElement p = req.Payload.ValueKind == JsonValueKind.Object && req.Payload.TryGetProperty("params", out var pEl)
+            ? pEl
+            : default;
+
+        switch (cmdType)
+        {
+            case "reset":
+                return HandleAdminReset(req);
+
+            case "new_game":
+            {
+                string farmerName = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("farmer_name", out var fnEl) ? (fnEl.GetString() ?? "StarDeep") : "StarDeep";
+                string farmName = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("farm_name", out var faEl) ? (faEl.GetString() ?? "DeepLab") : "DeepLab";
+                Game1.player.Name = farmerName;
+                Game1.player.displayName = farmerName;
+                Game1.player.favoriteThing.Value = "Science";
+                Game1.player.farmName.Value = farmName;
+                Game1.whichFarm = 0;
+                Game1.game1.loadForNewGame(false);
+                if (Game1.activeClickableMenu is StardewValley.Menus.TitleMenu tm)
+                {
+                    tm.createdNewCharacter(skipIntro: true);
+                }
+                else
+                {
+                    Game1.exitActiveMenu();
+                }
+                _runMode.Resume();
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?>
+                    {
+                        ["started"] = true,
+                        ["farmer"] = farmerName,
+                        ["farm"] = farmName,
+                        ["effective_saves_dir"] = StardewValley.Program.GetSavesFolder(),
+                    },
+                };
+            }
+
+            case "load_save":
+            {
+                string folder = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("folder", out var fEl) ? (fEl.GetString() ?? "") : "";
+                if (string.IsNullOrWhiteSpace(folder))
+                    return Error(req.RequestId, "MISSING_FOLDER", "folder is required.");
+                SaveGame.Load(folder);
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?> { ["loading"] = folder },
+                };
+            }
+
+            case "snapshot_save":
+            {
+                if (!Context.IsWorldReady)
+                    return Error(req.RequestId, "WORLD_NOT_READY", "Cannot save before world is ready.");
+                string name = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("scenario", out var sEl) ? (sEl.GetString() ?? "phase0_base") : "phase0_base";
+                var saver = SaveGame.Save();
+                while (saver.MoveNext()) { }
+                string savesDir = StardewValley.Program.GetSavesFolder();
+                string activeFolder = Path.Combine(savesDir, Constants.SaveFolderName ?? "");
+                if (!string.IsNullOrWhiteSpace(Constants.SaveFolderName) && Directory.Exists(activeFolder))
+                {
+                    string isolatedRoot = !string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("STARDEEP_SAVES_DIR"))
+                        ? Environment.GetEnvironmentVariable("STARDEEP_SAVES_DIR")!
+                        : _config.IsolatedSavesDir;
+                    string snapDir = Path.Combine(isolatedRoot, "scenarios", name);
+                    if (Directory.Exists(snapDir)) Directory.Delete(snapDir, recursive: true);
+                    CopyDirectoryRecursive(activeFolder, snapDir);
+                }
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?>
+                    {
+                        ["saved"] = true,
+                        ["save_folder"] = Constants.SaveFolderName,
+                        ["scenario"] = name,
+                    },
+                };
+            }
+
+            case "open_bobber_calibration":
+            {
+                if (!Context.IsWorldReady)
+                    return Error(req.RequestId, "WORLD_NOT_READY", "World must be ready to open BobberBar calibration.");
+                string fishId = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("fish_id", out var fEl) ? (fEl.GetString() ?? "145") : "145"; // 145 = Sunfish
+                float fishSize = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("fish_size", out var szEl) && szEl.TryGetSingle(out float sz) ? sz : 15f;
+                var bar = new StardewValley.Menus.BobberBar(fishId, fishSize, false, new List<string>(), "", false, "", false);
+                Game1.activeClickableMenu = bar;
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?>
+                    {
+                        ["opened"] = true,
+                        ["fish_id"] = fishId,
+                        ["fish_size"] = fishSize,
+                    },
+                };
+            }
+
+            case "set_fishing_hold_override":
+            {
+                // Keep legal hold_reel active cleanly; only used to mirror input inside calibration
+                bool hold = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("hold", out var hEl) && hEl.GetBoolean();
+                _actionExecutor.SetHoldReel(hold);
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?> { ["hold"] = hold },
+                };
+            }
+
+            default:
+                return Error(req.RequestId, "UNKNOWN_ADMIN_COMMAND", $"Unknown admin command '{cmdType}'.");
+        }
+    }
+
+    private static void CopyDirectoryRecursive(string sourceDir, string destDir)
+    {
+        Directory.CreateDirectory(destDir);
+        foreach (string file in Directory.GetFiles(sourceDir))
+            File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: true);
+        foreach (string dir in Directory.GetDirectories(sourceDir))
+            CopyDirectoryRecursive(dir, Path.Combine(destDir, Path.GetFileName(dir)));
     }
 
     private ProtocolResponse HandleBatch(ProtocolRequest req)

@@ -22,6 +22,7 @@ public sealed class RunModeController
     private int _skipDrawEveryN = 0; // 0 = draw all, >0 = draw 1 in N frames, -1 = skip all
     private bool _paused = false;
     private int _pendingSteps = 0;
+    private bool _stepExecutedThisFrame = false;
     private bool _inSubStep = false;
     private bool _inDrawSkip = false;
     private long _drawCounter = 0;
@@ -78,6 +79,13 @@ public sealed class RunModeController
             else
             {
                 _monitor.Log("Could not locate Game1._update(GameTime); Step gating unavailable.", LogLevel.Warn);
+            }
+
+            // Inject legal hold_reel state directly into BobberBar.buttonPressed after input polling.
+            var bobberUpdate = AccessTools.Method(typeof(StardewValley.Menus.BobberBar), "update", new[] { typeof(GameTime) });
+            if (bobberUpdate != null)
+            {
+                _harmony.Patch(bobberUpdate, prefix: new HarmonyMethod(typeof(RunModeController), nameof(BobberBarUpdatePrefix)));
             }
 
             if (drawMethod != null)
@@ -219,11 +227,15 @@ public sealed class RunModeController
             if (ctrl._pendingSteps > 0)
             {
                 Interlocked.Decrement(ref ctrl._pendingSteps);
+                ctrl._stepExecutedThisFrame = true;
                 gameTime = new GameTime(gameTime.TotalGameTime, FixedStep);
                 return true;
             }
+            ctrl._stepExecutedThisFrame = false;
             return false;
         }
+
+        ctrl._stepExecutedThisFrame = false;
 
         if (ctrl._mode is "fast_forward" or "turbo")
         {
@@ -235,8 +247,18 @@ public sealed class RunModeController
     private static void UpdatePostfix(Game1 __instance, GameTime gameTime)
     {
         var ctrl = _instance;
-        if (ctrl == null || ctrl._inSubStep || ctrl._paused || !Context.IsWorldReady)
+        if (ctrl == null || ctrl._inSubStep || !Context.IsWorldReady)
             return;
+
+        if (ctrl._paused)
+        {
+            if (ctrl._stepExecutedThisFrame)
+            {
+                ctrl._stepExecutedThisFrame = false;
+                ctrl.OnLogicTick();
+            }
+            return;
+        }
 
         ctrl.OnLogicTick();
 
@@ -268,6 +290,16 @@ public sealed class RunModeController
         {
             ctrl._inSubStep = false;
         }
+    }
+
+    private static ActionExecutor? _actionExecutor;
+    public void SetActionExecutor(ActionExecutor executor) => _actionExecutor = executor;
+
+    private static void BobberBarUpdatePrefix(StardewValley.Menus.BobberBar __instance)
+    {
+        if (_actionExecutor == null) return;
+        var f = AccessTools.Field(typeof(StardewValley.Menus.BobberBar), "buttonPressed");
+        f?.SetValue(__instance, _actionExecutor.IsHoldingReel);
     }
 
     private static bool DrawPrefix()

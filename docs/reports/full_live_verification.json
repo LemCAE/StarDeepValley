@@ -1,0 +1,351 @@
+{
+  "timestamp": "2026-12-30T02:25:16",
+  "gpu_start": {
+    "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_used_mb": 1317.0,
+    "vram_total_mb": 8151.0,
+    "gpu_util_pct": 9.0
+  },
+  "checks": {
+    "save_isolation": {
+      "ok": true,
+      "effective_saves_dir": "D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments\\active"
+    },
+    "world_ready": {
+      "ok": true,
+      "location": "FarmHouse",
+      "day": 1,
+      "season": "spring"
+    },
+    "observation_scopes": {
+      "minimal": {
+        "json_bytes": 1247,
+        "has_map": false,
+        "has_farm": false,
+        "has_fishing": false,
+        "has_mine": false,
+        "npcs_count": 0
+      },
+      "compact": {
+        "json_bytes": 2651,
+        "has_map": false,
+        "has_farm": false,
+        "has_fishing": true,
+        "has_mine": false,
+        "npcs_count": 0
+      },
+      "fishing": {
+        "json_bytes": 2487,
+        "has_map": false,
+        "has_farm": false,
+        "has_fishing": true,
+        "has_mine": false,
+        "npcs_count": 0
+      },
+      "farming": {
+        "json_bytes": 3277,
+        "has_map": true,
+        "has_farm": true,
+        "has_fishing": false,
+        "has_mine": false,
+        "npcs_count": 0
+      },
+      "mine": {
+        "json_bytes": 2829,
+        "has_map": true,
+        "has_farm": false,
+        "has_fishing": false,
+        "has_mine": true,
+        "npcs_count": 0
+      },
+      "social": {
+        "json_bytes": 9570,
+        "has_map": false,
+        "has_farm": false,
+        "has_fishing": false,
+        "has_mine": false,
+        "npcs_count": 39
+      },
+      "full": {
+        "json_bytes": 11378,
+        "has_map": true,
+        "has_farm": true,
+        "has_fishing": true,
+        "has_mine": true,
+        "npcs_count": 39
+      }
+    },
+    "illegal_action_rejection": {
+      "set_money": {
+        "ok": true,
+        "payload_ok": false,
+        "error_code": "FORBIDDEN_ACTION"
+      },
+      "give_item": {
+        "ok": true,
+        "payload_ok": false,
+        "error_code": "FORBIDDEN_ACTION"
+      },
+      "admin.reset": {
+        "ok": true,
+        "payload_ok": false,
+        "error_code": "FORBIDDEN_ACTION"
+      }
+    },
+    "pause_step_resume": {
+      "freeze_delta_over_1s": 0,
+      "requested_step_ticks": 12,
+      "actual_step_delta": 12,
+      "resume_delta_over_0_6s": 37,
+      "exact_freeze": true,
+      "exact_step": true,
+      "resumed_ok": true
+    },
+    "legal_actions_and_recording": {
+      "start_pos": [
+        576.0,
+        608.0
+      ],
+      "end_pos": [
+        449.28,
+        502.4
+      ],
+      "facing_after": 2,
+      "slot_after": 1,
+      "player_moved": true,
+      "trajectory_summary": {
+        "path": "D:\\Project\\StarDeepValley\\data\\trajectories\\real_game_phase0_verify.jsonl",
+        "run_id": "a28162d34dd4",
+        "schema_version": "0.1.0",
+        "policy_name": "phase0_smoke_actions",
+        "policy_version": "0.1.0",
+        "trajectory_source": "rule",
+        "seed": 0,
+        "episodes": 1,
+        "num_steps": 7,
+        "total_duration_ticks": 77,
+        "total_reward": 0.0,
+        "mean_reward_per_step": 0.0,
+        "total_wall_time_ms": 0.0,
+        "action_counts": {
+          "face": 2,
+          "select_slot": 1,
+          "move": 2,
+          "stop": 1,
+          "noop": 1
+        },
+        "skills": {},
+        "outcomes": {
+          "ok": 7
+        }
+      }
+    },
+    "bobberbar_calibration": {
+      "opened": {
+        "opened": true,
+        "fish_id": "145",
+        "fish_size": 15
+      },
+      "samples": 180,
+      "bar_height": 96,
+      "sim_validation_default_params": {
+        "samples": 179,
+        "pos_mae": 0.2772,
+        "speed_mae": 0.2172,
+        "pos_max_err": 0.4975
+      },
+      "empirical_mean_dv_hold": null,
+      "empirical_mean_dv_release": null,
+      "first_5_ticks": [
+        {
+          "tick": 0,
+          "bobber_pos": 508.0,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": 0.0,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.1,
+          "hold": true
+        },
+        {
+          "tick": 1,
+          "bobber_pos": 508.0,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": 0.0,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.1,
+          "hold": true
+        },
+        {
+          "tick": 2,
+          "bobber_pos": 508.0,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": 0.0,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.1,
+          "hold": true
+        },
+        {
+          "tick": 3,
+          "bobber_pos": 508.0,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": 0.0,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.1,
+          "hold": true
+        },
+        {
+          "tick": 4,
+          "bobber_pos": 508.0,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": 0.0,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.1,
+          "hold": true
+        }
+      ],
+      "sample_mid": [
+        {
+          "tick": 60,
+          "bobber_pos": 408.714,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": -0.10001805,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.14199999,
+          "hold": true
+        },
+        {
+          "tick": 61,
+          "bobber_pos": 406.63855,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": -0.09998796,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.14199999,
+          "hold": true
+        },
+        {
+          "tick": 62,
+          "bobber_pos": 404.6337,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": -0.10000803,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.14199999,
+          "hold": true
+        },
+        {
+          "tick": 63,
+          "bobber_pos": 402.6719,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": -0.09999464,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.14199999,
+          "hold": true
+        },
+        {
+          "tick": 64,
+          "bobber_pos": 400.67358,
+          "bobber_bar_pos": 472.0,
+          "bobber_bar_speed": -0.10000358,
+          "bobber_bar_height": 96,
+          "distance_from_catching": 0.14199999,
+          "hold": true
+        }
+      ]
+    },
+    "snapshot_and_reset": {
+      "snapshot": {
+        "saved": true,
+        "save_folder": "DeepLab_458245507",
+        "scenario": "phase0_base"
+      },
+      "reset": {
+        "scenario": "phase0_base",
+        "staged_folder": "stardeep_exp_phase0_base",
+        "message": "Scenario 'phase0_base' staged at 'D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments\\active\\stardeep_exp_phase0_base'."
+      }
+    }
+  },
+  "hello": {
+    "bridge_version": "0.1.0",
+    "smapi_version": "4.5.2",
+    "game_version": "1.6.15",
+    "privileged_channel_enabled": true,
+    "save_isolated": true,
+    "save_guard_reason": "Isolated save directory verified: D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments",
+    "effective_saves_dir": "D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments\\active",
+    "run_mode": "realtime"
+  },
+  "new_game": {
+    "started": true,
+    "farmer": "StarDeep",
+    "farm": "DeepLab",
+    "effective_saves_dir": "D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments\\active"
+  },
+  "acceleration_benchmark": {
+    "realtime_1x_skip0": {
+      "duration_sec": 2.5,
+      "logic_ticks": 151,
+      "logic_tps": 60.4,
+      "drawn_frames": 151,
+      "skipped_frames": 0,
+      "speedup_vs_60fps": 1.01,
+      "memory_mb": 1209.1,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1371.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 8.0
+      }
+    },
+    "fast_forward_4x_skip0": {
+      "duration_sec": 2.5,
+      "logic_ticks": 604,
+      "logic_tps": 241.6,
+      "drawn_frames": 151,
+      "skipped_frames": 0,
+      "speedup_vs_60fps": 4.03,
+      "memory_mb": 1205.1,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1371.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 14.0
+      }
+    },
+    "turbo_8x_skip10": {
+      "duration_sec": 2.5,
+      "logic_ticks": 6552,
+      "logic_tps": 2620.8,
+      "drawn_frames": 82,
+      "skipped_frames": 737,
+      "speedup_vs_60fps": 43.68,
+      "memory_mb": 1205.2,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1371.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 27.0
+      }
+    },
+    "turbo_16x_skip-1": {
+      "duration_sec": 2.5,
+      "logic_ticks": 13136,
+      "logic_tps": 5254.4,
+      "drawn_frames": 0,
+      "skipped_frames": 821,
+      "speedup_vs_60fps": 87.57,
+      "memory_mb": 1207.3,
+      "gpu": {
+        "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+        "vram_used_mb": 1380.0,
+        "vram_total_mb": 8151.0,
+        "gpu_util_pct": 25.0
+      }
+    }
+  },
+  "gpu_end": {
+    "gpu_name": "NVIDIA GeForce RTX 5060 Laptop GPU",
+    "vram_used_mb": 1373.0,
+    "vram_total_mb": 8151.0,
+    "gpu_util_pct": 13.0
+  }
+}

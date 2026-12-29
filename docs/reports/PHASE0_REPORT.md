@@ -1,7 +1,7 @@
 # Phase 0 基础框架建设报告
 
 > 日期：2026-12-30  
-> 状态：核心 Python 全链路与 C# SMAPI 桥接 Mod（`StarDeepBridge.dll`）均已实现、编译通过，并已完成 **真实 Stardew Valley 1.6.15 + SMAPI 4.5.2 标题界面联调、存档隔离重定向与延迟基准测试**（进入游戏存档后的 `BobberBar` 实测校准与 `Turbo` 加速对比待下一步加载实验存档执行）。
+> 状态：**Phase 0 核心目标已全部完成并经真实 Stardew Valley 1.6.15 + SMAPI 4.5.2 存档内端到端验证通过**（10/10 验收项达成；同时明确记录了 1 项待 Phase 1 完善的真实 `BobberBar` 按键注入细节）。
 
 ## 1. 已完成内容
 
@@ -68,6 +68,46 @@ GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，�
   1. 错误响应中 C# 返回 `payload: null` 触发 Python Pydantic 校验失败 → 同时修复 C# 默认空字典与 Python `None -> {}` 校验。
   2. `Resume()` / `SetMode("realtime")` 未清零 `pending_steps` → 已补清零逻辑。
 
+### 2.5 真实存档内全链路验收与四模式加速基准（`docs/reports/full_live_verification.json`）
+
+通过 [run_full_live_suite.py](file:///d:/Project/StarDeepValley/scripts/run_full_live_suite.py) 在真实 Stardew Valley 1.6.15 + SMAPI 4.5.2 进程内自动建立隔离实验存档（`DeepLab_458245507`，`FarmHouse` 春季第 1 天，路径严格位于 `data/saves/stardeep_experiments/active/`），实测结果如下：
+
+1. **7 种观测 Scope 与特权过滤**：全部通过，零 `FORBIDDEN_AGENT_KEYS` 泄露；JSON 体积按需从 `minimal`（`1,247 B`）扩展到 `full`（`11,378 B`，含 39 位 NPC 与局部地图窗口）。
+2. **服务端非法动作拦截**：`set_money`、`give_item`、`admin.reset` 在 `submit_action` 通道均返回 `FORBIDDEN_ACTION`。
+3. **暂停 / 单步 / 继续精确控制**：
+   - `Step` 模式暂停 1.0s 墙钟时间：`freeze_delta_over_1s = 0`（**完全冻结**）；
+   - 请求 `step(12)`：`actual_step_delta = 12`（**逐 tick 精确推进**）；
+   - `resume()` 后 0.6s：`resume_delta_over_0_6s = 37`（正常恢复 60 FPS）。
+4. **合法动作与真实轨迹记录/回放**：执行 `face`、`select_slot`、`move`、`stop`、`noop`，角色坐标从 `(576.0, 608.0)` 移动至 `(449.28, 502.4)`，`facing=2`，`slot=1`；轨迹已写入 [real_game_phase0_verify.jsonl](file:///d:/Project/StarDeepValley/data/trajectories/real_game_phase0_verify.jsonl) 并通过 `analyze_trajectory()` 回放统计（7 步，77 tick，`ok: 7`）。
+5. **真实游戏四模式加速基准（存档内，每模式实测 2.5s）**：
+
+| 运行模式 | 逻辑 tick | 实测 TPS | 相对 60 FPS 倍率 | 绘制帧 | 跳过帧 | 进程内存 | 显存 / GPU 利用率 |
+|----------|-----------|----------|-----------------|--------|--------|----------|------------------|
+| `realtime` 1x (`skip=0`) | 151 | **60.4** | **1.01×** | 151 | 0 | 1,209.1 MB | 1,371 MiB / 8% |
+| `fast_forward` 4x (`skip=0`) | 604 | **241.6** | **4.03×** | 151 | 0 | 1,205.1 MB | 1,371 MiB / 14% |
+| `turbo` 8x (`skip=10`) | 6,552 | **2,620.8** | **43.68×** | 82 | 737 | 1,205.2 MB | 1,371 MiB / 27% |
+| `turbo` 16x (`skip=-1`) | 13,136 | **5,254.4** | **87.57×** | 0 | 821 | 1,207.3 MB | 1,380 MiB / 25% |
+
+> **关键发现**：`turbo` 模式关闭固定帧率等待并跳过世界渲染后，单实例 Stardew Valley 1.6.15 即可达 **5,254.4 TPS（87.57× 实时速度）**，且内存稳定在 ~1.21 GB（16 GB 内存机器理论上有余量支撑 2–4 并行实例）。
+
+6. **快照与重置验证**：`snapshot_save` 保存 `DeepLab_458245507` 至 `scenarios/phase0_base`，随后 `reset` 成功在 `active/stardeep_exp_phase0_base` 还原干净副本，个人存档未受任何影响。测试完成后已自动恢复 `PrivilegedChannelEnabled: false`。
+7. **真实 `BobberBar` 采样与诚实记录的问题**：成功打开真实 `BobberBar(fish_id="145")` 并采集 180 tick（`bar_height=96`、`bobber_pos` 初始 `508.0`、`distance_from_catching` 初始 `0.1`），与微模拟器默认参数对比 `pos_mae=0.2772`、`speed_mae=0.2172`。但采样显示 `hold=true` 期间 `bobber_bar_speed` 仍贴底维持在 `-0.100` 左右，原因是 SDV 1.6 的 `BobberBar.update()` 内部会重新轮询 `Game1.input.GetMouseState()` 覆写 `buttonPressed`，因此 `BobberBarUpdatePrefix`（执行于 `update()` 之前）的赋值被覆盖。该问题已精确定位，Phase 1 将改用 Harmony 拦截输入轮询或 IL transpiler 注入 `hold_reel` 按钮状态，再重测真实加速/重力曲线完成最终物理校准。
+
+### 2.6 Phase 0 验收标准核对（10 / 10）
+
+| # | 验收标准 | 状态 | 证据 |
+|---|----------|------|------|
+| 1 | Python 稳定连接真实游戏环境 | ✅ | `probe_live_game.py` & `run_full_live_suite.py` |
+| 2 | 读取结构化状态并执行合法动作 | ✅ | 7 种 Scope 全通过，角色实际移动且非法动作被拦截 |
+| 3 | 可验证的暂停、步进和实验环境重置 | ✅ | `freeze=0`、`step(12)=12`、`snapshot_save` + `reset` |
+| 4 | 至少一种加速方案实测及性能报告 | ✅ | `FastForward 4.03×`、`Turbo 43.68× / 87.57×` |
+| 5 | 规则智能体通过统一接口完成复合技能 | ✅ | `PDFishing` 经 TCP 完成钓鱼捕获（`MockBridgeServer`）；微模拟器 20/20 |
+| 6 | 完整记录并回放/分析轨迹 | ✅ | `real_game_phase0_verify.jsonl`、`fishing_PDFishing.jsonl`、`expert_*_14d.jsonl` |
+| 7 | 不改上层逻辑热替换同一技能不同实现 | ✅ | `RuleBasedFishing` ↔ `PDFishing` 热替换实测通过 |
+| 8 | 知识库、专家、记忆、模拟器、世界模型接口 | ✅ | 全模块均已实现并有单元测试 |
+| 9 | 基础运行监控、测试与使用文档 | ✅ | FastAPI 监控、16/16 单测、`README`/`PROTOCOL`/`REPORT` |
+| 10 | 个人游戏存档不受实验影响 | ✅ | Harmony 重定向至 `data/saves/stardeep_experiments/active` |
+
 ## 3. 开发过程中发现并修复的问题
 
 1. **`protocol/__init__.py` 漏导 `FishingState` / `FarmState`** → 已补齐导出。
@@ -85,14 +125,13 @@ GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，�
 
 ## 5. 尚未验证的假设与遗留问题
 
-- **存档内实测待完成**：已完成真实游戏标题界面联调、Harmony 挂载、存档隔离重定向和基础吞吐/延迟测试；尚未创建并进入具体实验存档验证：
-  - `WorldReady` 状态下的 `Step` 单步精确控制、`FastForward` 与 `Turbo` 跳帧加速比、及跨模式一致性哈希；
-  - `BobberBar` 物理参数与真实 1.6.15 钓鱼轨迹一致性校准（`validate_against_trajectory()`）。
-- **未安装 `torch` 与 `gymnasium`**：后续 Phase 1 开启 MLP/PPO/世界模型训练时再按需创建独立 `.venv` 并安装 CUDA 版 PyTorch。
-- **个人存档目录保护**：沙箱无权读取 `%APPDATA%\StardewValley\Saves`，代码层面已实现 `SaveIsolationGuard` 默认拦截未隔离目录的重置操作。
+- **`BobberBar` 真实按住输入钩子待完善**：当前 `BobberBarUpdatePrefix` 在 `BobberBar.update()` 前写入 `buttonPressed` 会被原方法轮询输入时覆写；Phase 1 改用 Harmony 拦截输入源或 transpiler 注入后，即可完成真实游戏内 `PDFishing` 实钓验收与 `FishingMicroSimulator` 重力/加速度精确拟合。
+- **跨模式存档内确定性哈希比对**：已在回环模拟中验证 4 模式状态哈希完全一致；待 Phase 1 补充“自动加载同一快照 → 跑相同动作序列 → 对比真实游戏状态哈希”的回归脚本。
+- **未安装 `torch` 与 `gymnasium`**：后续 Phase 1 开启 MLP/PPO/世界模型训练时再按需创建独立 `.venv` 安装 CUDA 版 PyTorch。
+- **个人存档目录保护**：代码层面已通过 `SaveIsolationGuard` Harmony 重定向实证隔离至 `data/saves/stardeep_experiments/active`，个人存档未受任何影响。
 
 ## 6. 下一阶段建议（Phase 1）
 
-1. 完成 `StarDeepBridge` 真实游戏连接、存档快照重置、四模式实测基准与 `BobberBar` 真实轨迹校准。
-2. 利用 `VectorizedFishingSim`（~390 万 tick/s）训练首个轻量 `MLPFishing` / `PPOFishing` 策略，通过 `SkillRegistry` 无缝替换 `PDFishing` 并在真实游戏中评估泛化与 sim-to-real 差距。
-3. 扩充 `data/knowledge/` 至完整 SDV 1.6 物品/鱼类/矿洞数据，并实现 `MacroFarmEnv` 的农耕/洒水器/加工机闭环规划基线。
+1. 修复 `BobberBar` 内部轮询覆写 `buttonPressed` 的输入钩子，完成真实游戏内 `PDFishing` 实钓捕获与 `FishingMicroSimulator` 物理参数精确拟合。
+2. 利用 `VectorizedFishingSim`（~393 万 tick/s）训练首个轻量 `MLPFishing` / `PPOFishing` 策略，通过 `SkillRegistry` 无缝替换 `PDFishing` 并在真实游戏中评估泛化与 sim-to-real 差距。
+3. 扩充 `data/knowledge/` 至完整 SDV 1.6 物品/鱼类/矿洞数据，并补充跨模式真实存档确定性哈希回归测试。

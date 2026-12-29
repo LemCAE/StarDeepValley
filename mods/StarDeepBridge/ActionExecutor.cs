@@ -23,6 +23,9 @@ public sealed class ActionExecutor
     private int _moveDir = -1; // -1=none, 0=up, 1=right, 2=down, 3=left
     private int _actionTicksRemaining = 0;
 
+    public void SetHoldReel(bool hold) => _holdingReel = hold;
+    public bool IsHoldingReel => _holdingReel;
+
     public void TickInputs()
     {
         if (Game1.player == null) return;
@@ -40,6 +43,9 @@ public sealed class ActionExecutor
             if (_moveDir >= 0 && Game1.player.CanMove)
             {
                 Game1.player.Halt();
+                Game1.player.facingDirection.Value = _moveDir;
+                if (!Game1.player.movementDirections.Contains(_moveDir))
+                    Game1.player.movementDirections.Add(_moveDir);
                 switch (_moveDir)
                 {
                     case 0: Game1.player.SetMovingUp(true); break;
@@ -47,7 +53,8 @@ public sealed class ActionExecutor
                     case 2: Game1.player.SetMovingDown(true); break;
                     case 3: Game1.player.SetMovingLeft(true); break;
                 }
-                Game1.player.facingDirection.Value = _moveDir;
+                // Advance legal walking movement for this tick (respects collisions via MovePosition)
+                Game1.player.MovePosition(Game1.currentGameTime, Game1.viewport, Game1.currentLocation);
             }
             if (_actionTicksRemaining == 0)
             {
