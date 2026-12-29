@@ -1,7 +1,7 @@
 # Phase 0 基础框架建设报告
 
 > 日期：2026-12-30  
-> 状态：核心 Python 全链路已实现并通过自动化测试与回环基准；C# SMAPI 桥接 Mod（`StarDeepBridge.dll`）已在真实 SDV 1.6.15 / SMAPI 4.5.2 程序集上 **0 警告 0 错误编译通过**（尚未部署并启动游戏进程实测）。
+> 状态：核心 Python 全链路与 C# SMAPI 桥接 Mod（`StarDeepBridge.dll`）均已实现、编译通过，并已完成 **真实 Stardew Valley 1.6.15 + SMAPI 4.5.2 标题界面联调、存档隔离重定向与延迟基准测试**（进入游戏存档后的 `BobberBar` 实测校准与 `Turbo` 加速对比待下一步加载实验存档执行）。
 
 ## 1. 已完成内容
 
@@ -54,6 +54,20 @@
 
 GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，基准时使用 1147 MiB，利用率 2%）。
 
+### 2.4 真实游戏进程联调与基准（`docs/reports/live_probe_report.json`）
+
+通过 `STARDEEP_SAVES_DIR` 启动真实 `StardewModdingAPI.exe`（PID 31036，3s 内就绪），连接 `tcp://127.0.0.1:17890` 执行 [probe_live_game.py](file:///d:/Project/StarDeepValley/scripts/probe_live_game.py)：
+
+- **握手与版本**：`game_version="1.6.15"`、`smapi_version="4.5.2"`、`bridge_version="0.1.0"`、`harmony_applied=true`（`Game1._update` + `Game1._draw` 均已挂载）。
+- **存档隔离实证**：发现 Windows .NET `SpecialFolder.ApplicationData` 忽略进程级 `$env:APPDATA`，改为在 `SaveIsolationGuard` 中通过 Harmony 拦截 `Program.GetSavesFolder()` 与 `Program.GetAppDataFolder("Saves", ...)`。实测 `effective_saves_dir` 返回 `D:\Project\StarDeepValley\data\saves\stardeep_experiments\active`，且 `reset` 在默认配置下返回 `BLOCKED_AS_EXPECTED (PRIVILEGED_DISABLED)`。
+- **真实资源占用（含现有 14 个 Mods，标题界面）**：SMAPI 进程 WorkingSet **`1,123–1,125 MB`**；GPU `NVIDIA GeForce RTX 5060 Laptop GPU` 显存 `1,059 / 8,151 MiB`，利用率 `13%`。
+- **真实通信延迟**：
+  - IO 线程 `heartbeat`：**`8,598 req/s`**，RTT p50 **`0.077 ms`** / p99 **`0.257 ms`**（证实 TCP/NDJSON 传输本身极快）。
+  - 主线程队列 `get_state(minimal)`（`Realtime` 60 FPS 模式下）：**`60.31 req/s`**，RTT p50 **`16.412 ms`** / p99 **`16.637 ms`**（严格受限于单帧 16.67 ms 调度周期，后续用 `batch` 或 `Turbo` 模式突破）。
+- **联调捕获并修复的问题**：
+  1. 错误响应中 C# 返回 `payload: null` 触发 Python Pydantic 校验失败 → 同时修复 C# 默认空字典与 Python `None -> {}` 校验。
+  2. `Resume()` / `SetMode("realtime")` 未清零 `pending_steps` → 已补清零逻辑。
+
 ## 3. 开发过程中发现并修复的问题
 
 1. **`protocol/__init__.py` 漏导 `FishingState` / `FarmState`** → 已补齐导出。
@@ -71,10 +85,9 @@ GPU 环境快照：`NVIDIA GeForce RTX 5060 Laptop GPU`（8151 MiB 总显存，�
 
 ## 5. 尚未验证的假设与遗留问题
 
-- **真实游戏端到端验证待完成**：`StarDeepBridge.dll` 已编译通过，但尚未部署至 `Mods/` 并启动游戏进程；待在独立实验存档中验证：
-  - Harmony 拦截 `Game1._update` 与 `Game1._draw` 在 Stardew Valley 1.6.15 + SMAPI 4.5.2 中的实际兼容性；
-  - `BobberBar` 反射字段名与物理参数是否与真实 1.6.15 一致（届时用真实轨迹运行 `validate_against_trajectory()` 校准）；
-  - 真实游戏进程下 `Realtime / Step / FastForward / Turbo` 的 TPS、延迟、内存/显存占用及跨模式一致性。
+- **存档内实测待完成**：已完成真实游戏标题界面联调、Harmony 挂载、存档隔离重定向和基础吞吐/延迟测试；尚未创建并进入具体实验存档验证：
+  - `WorldReady` 状态下的 `Step` 单步精确控制、`FastForward` 与 `Turbo` 跳帧加速比、及跨模式一致性哈希；
+  - `BobberBar` 物理参数与真实 1.6.15 钓鱼轨迹一致性校准（`validate_against_trajectory()`）。
 - **未安装 `torch` 与 `gymnasium`**：后续 Phase 1 开启 MLP/PPO/世界模型训练时再按需创建独立 `.venv` 并安装 CUDA 版 PyTorch。
 - **个人存档目录保护**：沙箱无权读取 `%APPDATA%\StardewValley\Saves`，代码层面已实现 `SaveIsolationGuard` 默认拦截未隔离目录的重置操作。
 

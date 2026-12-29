@@ -19,6 +19,7 @@ public sealed class ModEntry : Mod
         _config = helper.ReadConfig<BridgeConfig>();
         _runMode = new RunModeController(_config, Monitor);
         _saveGuard = new SaveIsolationGuard(_config, Monitor);
+        _saveGuard.ApplySaveRedirectPatch(ModManifest.UniqueID);
         _stateExtractor = new StateExtractor(_config, _runMode);
         _actionExecutor = new ActionExecutor();
         _server = new TcpBridgeServer(_config, Monitor, HandleRequest);
@@ -96,6 +97,7 @@ public sealed class ModEntry : Mod
                     ["privileged_channel_enabled"] = _config.PrivilegedChannelEnabled,
                     ["save_isolated"] = _saveGuard.IsCurrentSaveIsolated(out string reason),
                     ["save_guard_reason"] = reason,
+                    ["effective_saves_dir"] = StardewValley.Program.GetSavesFolder(),
                     ["run_mode"] = _runMode.Mode,
                 },
             },

@@ -1,0 +1,12 @@
+{
+  "Host": "127.0.0.1",
+  "Port": 17890,
+  "PrivilegedChannelEnabled": false,
+  "PersonalSavesGuard": true,
+  "IsolatedSavesDir": "D:\\Project\\StarDeepValley\\data\\saves\\stardeep_experiments",
+  "DefaultMode": "realtime",
+  "SpeedMultiplier": 1,
+  "SkipDrawEveryN": 0,
+  "LocalMapWindowRadius": 10,
+  "EnableHarmonyPatches": true
+}

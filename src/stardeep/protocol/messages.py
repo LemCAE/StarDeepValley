@@ -8,7 +8,7 @@ from typing import Any
 from uuid import uuid4
 
 import orjson
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from stardeep.protocol.version import PROTOCOL_VERSION
 
@@ -61,6 +61,11 @@ class ProtocolResponse(BaseModel):
     timestamp: float = Field(default_factory=time.time)
     payload: dict[str, Any] = Field(default_factory=dict)
     events: list[GameEvent] = Field(default_factory=list)
+
+    @field_validator("payload", mode="before")
+    @classmethod
+    def coerce_null_payload(cls, value: Any) -> Any:
+        return {} if value is None else value
 
 
 def encode_ndjson(obj: BaseModel | dict[str, Any]) -> bytes:

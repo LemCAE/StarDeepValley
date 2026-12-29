@@ -120,6 +120,7 @@ public sealed class RunModeController
         else if (_mode == "realtime")
         {
             _paused = false;
+            _pendingSteps = 0;
             _speedMultiplier = 1;
             _skipDrawEveryN = 0;
         }
@@ -163,6 +164,7 @@ public sealed class RunModeController
     public void Resume()
     {
         _paused = false;
+        _pendingSteps = 0;
     }
 
     public void RequestSteps(int count)

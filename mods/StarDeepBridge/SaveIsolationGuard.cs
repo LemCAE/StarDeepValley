@@ -1,13 +1,16 @@
+using HarmonyLib;
 using StardewModdingAPI;
 using StardewValley;
 
 namespace StarDeepBridge;
 
 /// <summary>
-/// Prevents destructive resets or snapshot operations from touching the user's personal save folder.
+/// Prevents destructive resets or snapshot operations from touching the user's personal save folder,
+/// and optionally redirects Stardew Valley's in-process Saves folder via Harmony when STARDEEP_SAVES_DIR is set.
 /// </summary>
 public sealed class SaveIsolationGuard
 {
+    private static string? _redirectedSavesPath;
     private readonly BridgeConfig _config;
     private readonly IMonitor _monitor;
 
@@ -18,6 +21,69 @@ public sealed class SaveIsolationGuard
     }
 
     public string PersonalSavesPath => Path.GetFullPath(Constants.SavesPath);
+
+    public bool ApplySaveRedirectPatch(string harmonyId)
+    {
+        string? envDir = Environment.GetEnvironmentVariable("STARDEEP_SAVES_DIR");
+        string activeDir = !string.IsNullOrWhiteSpace(envDir) ? envDir : "";
+        if (string.IsNullOrWhiteSpace(activeDir))
+            return false;
+
+        string targetSaves = Path.GetFullPath(Path.Combine(activeDir, "active"));
+        string personal = PersonalSavesPath;
+        if (targetSaves.StartsWith(personal, StringComparison.OrdinalIgnoreCase))
+        {
+            _monitor.Log($"Refusing to redirect saves into personal folder: {targetSaves}", LogLevel.Error);
+            return false;
+        }
+
+        Directory.CreateDirectory(targetSaves);
+        _redirectedSavesPath = targetSaves;
+
+        try
+        {
+            var harmony = new Harmony(harmonyId + ".save_redirect");
+            var getSaves = AccessTools.Method(typeof(StardewValley.Program), "GetSavesFolder");
+            if (getSaves != null)
+            {
+                harmony.Patch(getSaves, prefix: new HarmonyMethod(typeof(SaveIsolationGuard), nameof(GetSavesFolderPrefix)));
+            }
+            var getAppData = AccessTools.Method(typeof(StardewValley.Program), "GetAppDataFolder", new[] { typeof(string), typeof(bool) });
+            if (getAppData != null)
+            {
+                harmony.Patch(getAppData, prefix: new HarmonyMethod(typeof(SaveIsolationGuard), nameof(GetAppDataFolderPrefix)));
+            }
+            _monitor.Log($"Save isolation redirect ACTIVE -> {_redirectedSavesPath} (GetSavesFolder={getSaves != null}, GetAppDataFolder={getAppData != null}).", LogLevel.Info);
+            return true;
+        }
+        catch (Exception ex)
+        {
+            _monitor.Log($"Failed to apply save redirect Harmony patch: {ex}", LogLevel.Error);
+            return false;
+        }
+    }
+
+    private static bool GetSavesFolderPrefix(ref string __result)
+    {
+        if (string.IsNullOrWhiteSpace(_redirectedSavesPath))
+            return true;
+        __result = _redirectedSavesPath;
+        return false;
+    }
+
+    private static bool GetAppDataFolderPrefix(string subfolder, bool createIfMissing, ref string __result)
+    {
+        if (string.IsNullOrWhiteSpace(_redirectedSavesPath))
+            return true;
+        if (string.Equals(subfolder, "Saves", StringComparison.OrdinalIgnoreCase))
+        {
+            if (createIfMissing)
+                Directory.CreateDirectory(_redirectedSavesPath);
+            __result = _redirectedSavesPath;
+            return false;
+        }
+        return true;
+    }
 
     public bool IsCurrentSaveIsolated(out string reason)
     {

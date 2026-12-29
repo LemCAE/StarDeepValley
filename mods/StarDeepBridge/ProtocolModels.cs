@@ -47,7 +47,7 @@ public sealed class ProtocolResponse
     public double Timestamp { get; set; } = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
 
     [JsonPropertyName("payload")]
-    public object? Payload { get; set; }
+    public object Payload { get; set; } = new Dictionary<string, object?>();
 
     [JsonPropertyName("events")]
     public List<GameEventMessage> Events { get; set; } = new();
