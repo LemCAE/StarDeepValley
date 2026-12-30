@@ -17,6 +17,7 @@ from daily_live import (
     _code_fingerprint as _d13_code_fingerprint,
     _git_head,
     isolated_session,
+    validate_worker_count,
 )
 from stardeep.agent.farm_nav import NavMemory, discover_clear_plots, enter_farmhouse_nav, exit_farmhouse_nav, walk_to_tile
 from stardeep.agent.natural_farm import PARSNIP_SEED, _count_item
@@ -318,12 +319,13 @@ def main() -> None:
         if frozen.get("code_hashes") != _code_hashes():
             raise RuntimeError("Frozen code hash mismatch!")
         out.mkdir(parents=True, exist_ok=False)
+        workers = validate_worker_count(args.workers)
         specs = list(enumerate(frozen["roots"], 1))
         def _run_one(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
             idx, spec = item
             return run_shop_root(out / spec["root_id"], run_id=spec["root_id"], buy_qty=int(spec["buy_qty"]), do_refusal_controls=(idx == 1), farmer_name=f"D16s{idx}")
-        if args.workers > 1:
-            with ThreadPoolExecutor(max_workers=args.workers) as ex:
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
                 results = list(ex.map(_run_one, specs))
         else:
             results = [_run_one(it) for it in specs]

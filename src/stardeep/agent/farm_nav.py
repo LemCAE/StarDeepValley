@@ -31,6 +31,13 @@ class NavMemory:
     def is_edge_blocked(self, location: str, src: tuple[int, int], dst: tuple[int, int]) -> bool:
         return (location, src, dst) in self.blocked_edges or (location, dst) in self.blocked_tiles
 
+    def invalidate_full_map(self, loc: str | None = None) -> None:
+        """Invalidate cached passability snapshot (which contains dynamic obstacles captured at load time)."""
+        if loc is None:
+            self.full_maps.clear()
+        else:
+            self.full_maps.pop(loc, None)
+
     def ensure_full_map(self, client: Any, state: GameState) -> None:
         loc = state.player.location
         if not loc or loc in self.full_maps:
@@ -47,6 +54,8 @@ class NavMemory:
                     "bits": str(data["passable_bits"]),
                     "warps": list(data.get("warps") or []),
                     "doors": list(data.get("doors") or []),
+                    "captured_day": state.time.days_played,
+                    "includes_dynamic_obstacles": True,
                 }
         except Exception:
             # Fall back to local observation window silently if endpoint unavailable (e.g. mocks).
@@ -194,13 +203,19 @@ def bfs_next_dir_mem(
 
 
 def _tool_for_debris(name: str, object_id: str) -> tuple[str | None, int, float]:
-    """Return (tool_keyword, swing_ticks, min_stamina) for Farm debris, or (None, 0, 0)."""
+    """Return (tool_keyword, swing_ticks, min_stamina) for Farm debris, or (None, 0, 0).
+
+    Verified SDV 1.6 IDs:
+      - (O)343, (O)450: Stone -> Pickaxe
+      - (O)294, (O)295: Twig  -> Axe
+      - Weeds / Fiber         -> Scythe (0 stamina)
+    """
     nl = (name or "").lower()
     ol = (object_id or "").lower()
-    if "stone" in nl or ol in ("(o)343", "(o)450", "(o)294", "(o)295"):
-        return "pickaxe", 30, 22.0
     if "twig" in nl or "branch" in nl or ol in ("(o)294", "(o)295"):
         return "axe", 30, 22.0
+    if "stone" in nl or ol in ("(o)343", "(o)450"):
+        return "pickaxe", 30, 22.0
     if "weed" in nl or "fiber" in nl:
         return "scythe", 24, 0.0
     return None, 0, 0.0
@@ -257,16 +272,65 @@ def clear_blocking_debris_ahead(
             client, AgentAction(action_type="noop", repeat_ticks=2),
             journal, run_id=run_id, episode=episode, day=day, scope=scope,
         )
+    # Wait briefly for SDV to despawn broken debris from loc.Objects before checking.
+    state, _, _ = _submit_and_step(
+        client, AgentAction(action_type="noop", repeat_ticks=4),
+        journal, run_id=run_id, episode=episode, day=day, scope=scope,
+    )
     still_there = bool(
         state.map and any(o.tile_x == tx and o.tile_y == ty for o in state.map.interactables)
     )
     if not still_there:
         nav.blocked_edges = {e for e in nav.blocked_edges if not (e[0] == "Farm" and e[2] == (tx, ty))}
         nav.tile_penalties.pop(("Farm", (tx, ty)), None)
-        nav.full_maps.pop("Farm", None)
+        nav.invalidate_full_map("Farm")
         nav.ensure_full_map(client, state)
         return state, True
     return state, False
+
+
+def clear_front_yard_band(
+    client: Any,
+    journal: RunJournal,
+    nav: NavMemory,
+    run_id: str,
+    day: int,
+    *,
+    max_clears: int = 8,
+    scope: ObservationScope = ObservationScope.FARMING,
+) -> int:
+    """Proactively clear Stone/Twig/Weeds in the front-yard row & stance lane before Day 1 planting."""
+    st = client.get_state_strict(scope)
+    if st.player.location != "Farm" or not st.farm or not st.farm.farmhouse_entry or not st.map:
+        return 0
+    hx, hy = st.farm.farmhouse_entry
+    cleared = 0
+    # Focus on a compact front-yard box: x in [hx-2, hx+4], y in [hy+3, hy+5] (rows 18..20).
+    targets = sorted(
+        (
+            o for o in st.map.interactables
+            if hx - 2 <= o.tile_x <= hx + 4 and hy + 3 <= o.tile_y <= hy + 5
+            and _tool_for_debris(o.name, o.object_id)[0] is not None
+        ),
+        key=lambda o: (o.tile_y, abs(o.tile_x - hx)),
+    )
+    ep = f"yard_clear_d{day}"
+    for obj in targets[:max_clears]:
+        st = client.get_state_strict(scope)
+        if st.player.stamina < 30.0:
+            break
+        # Approach from north (y-1) first (open y=17 highway!), then west/east/south.
+        for d_from, (ax, ay) in ((2, (obj.tile_x, obj.tile_y - 1)), (1, (obj.tile_x - 1, obj.tile_y)), (3, (obj.tile_x + 1, obj.tile_y)), (0, (obj.tile_x, obj.tile_y + 1))):
+            in_b, ok_p = nav.is_passable(st, ax, ay)
+            if not (in_b and ok_p):
+                continue
+            st, ok_w = walk_to_tile(client, journal, nav, run_id, ep, day, (ax, ay), tol_px=6.0, max_steps=40)
+            if ok_w:
+                st, did = clear_blocking_debris_ahead(client, journal, nav, run_id, ep, day, st, d_from, scope=scope)
+                if did:
+                    cleared += 1
+                break
+    return cleared
 
 
 def _bfs_reachable(state: GameState) -> set[tuple[int, int]]:

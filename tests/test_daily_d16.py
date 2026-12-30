@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from stardeep.agent.daily_scheduler import WeekGoals, can_attempt_task, generate_day_plan
-from stardeep.agent.farm_nav import NavMemory, astar_next_dir_mem
+from stardeep.agent.farm_nav import NavMemory, _tool_for_debris, astar_next_dir_mem
 from stardeep.agent.travel import _pick_warp_cluster_and_direction, _single_step_ticks
 from stardeep.protocol.states import CropState, FarmState, GameState, ItemStack, MapState, PlayerState, WorldTimeState
 
@@ -104,6 +104,16 @@ class TestD16Scheduler(unittest.TestCase):
         # Long east corridor (run_len=30, rem=2048px) batches up to 48 ticks.
         t_east = _single_step_ticks(px=704.0, py=1552.0, gx=43, gy=24, direction=1, run_len=30)
         self.assertEqual(t_east, 48)
+
+    def test_debris_tool_id_mapping_twigs_use_axe(self) -> None:
+        # R2 Finding 1: (O)294 and (O)295 are Twigs -> Axe, NEVER Pickaxe!
+        self.assertEqual(_tool_for_debris("", "(O)294")[0], "axe")
+        self.assertEqual(_tool_for_debris("", "(O)295")[0], "axe")
+        self.assertEqual(_tool_for_debris("Twig", "(O)294")[0], "axe")
+        self.assertEqual(_tool_for_debris("Stone", "(O)343")[0], "pickaxe")
+        self.assertEqual(_tool_for_debris("", "(O)450")[0], "pickaxe")
+        self.assertEqual(_tool_for_debris("Weeds", "(O)674")[0], "scythe")
+        self.assertIsNone(_tool_for_debris("Parsnip", "(O)24")[0])
 
 
 if __name__ == "__main__":

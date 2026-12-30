@@ -33,9 +33,16 @@ from daily_live import (
     _extract_persistent_state,
     _git_head,
     isolated_session,
+    validate_worker_count,
 )
 from stardeep.agent.daily_scheduler import WeekGoals, can_attempt_task, generate_day_plan
-from stardeep.agent.farm_nav import NavMemory, enter_farmhouse_nav, exit_farmhouse_nav, walk_to_tile
+from stardeep.agent.farm_nav import (
+    NavMemory,
+    clear_front_yard_band,
+    enter_farmhouse_nav,
+    exit_farmhouse_nav,
+    walk_to_tile,
+)
 from stardeep.agent.natural_farm import (
     PARSNIP_HARVEST,
     PARSNIP_SEED,
@@ -109,7 +116,8 @@ def _read_mailbox_if_waiting(client: Any, journal: RunJournal, nav: NavMemory, r
         return
     hx, hy = st.farm.farmhouse_entry
     mb_tile = (hx + 4, hy + 1)
-    st, ok_mb = walk_to_tile(client, journal, nav, run_id, "week_mailbox", day, (mb_tile[0], mb_tile[1] + 1), tol_px=6.0)
+    walk_to_tile(client, journal, nav, run_id, "week_mailbox_yard", day, (hx, hy + 2), tol_px=6.0, max_steps=60)
+    st, ok_mb = walk_to_tile(client, journal, nav, run_id, "week_mailbox", day, (mb_tile[0], mb_tile[1] + 1), tol_px=6.0, max_steps=60)
     if not ok_mb:
         return
     for _ in range(5):
@@ -325,6 +333,15 @@ def _run_day1_shared(day1_folder: Path, run_id: str, farmer_name: str) -> dict[s
                     raise RuntimeError(f"claim_gift_failed:{msg_g}")
                 _advance_and_read(c, 15, scope=ObservationScope.FARMING)
                 _dismiss_dialogue_if_open(c, journal, run_id, day, "week_d1_gift_dismiss")
+            # Exit house (retrying once after delayed gift DialogueBox) and proactively clear front yard rows 18..20.
+            st_out, ok_out = exit_farmhouse_nav(c, journal, nav, run_id, day)
+            if not ok_out:
+                _dismiss_dialogue_if_open(c, journal, run_id, day, "week_d1_dlg_dismiss")
+                st_out, ok_out = exit_farmhouse_nav(c, journal, nav, run_id, day)
+            if ok_out:
+                n_clr = clear_front_yard_band(c, journal, nav, run_id, day, max_clears=10)
+                res["yard_cleared"] = n_clr
+                print(f"  [{run_id}] front yard cleared: {n_clr}", flush=True)
             for _ in range(8):
                 _dismiss_dialogue_if_open(c, journal, run_id, day, "week_d1_dlg_dismiss")
                 st = c.get_state_strict(ObservationScope.FARMING)
@@ -390,7 +407,8 @@ def _run_arm_days_2_to_8(
     })
     goals = WeekGoals(day1_plots=len(expected_d2.get("crops") or []))
     res: dict[str, Any] = {
-        "run_id": run_id, "mode": mode, "ok": False, "all_goals_done": False,
+        "run_id": run_id, "mode": mode, "ok": False, "final_ok": False, "all_goals_done": False,
+        "termination_reason": "in_progress", "task_failures": 0, "failed_tasks": [],
         "goals": {}, "days": [], "initial_plan": None, "safety_incidents": 0,
         "e_d_all_zero": True, "total_payout_g": 0, "error": None,
     }
@@ -470,25 +488,53 @@ def _run_arm_days_2_to_8(
                         return ok_pl, msg_pl
                     return True, "return_sleep_marker"
 
+                def _run_task_with_receipt(task: Any, retry_idx: int) -> tuple[bool, str]:
+                    st_b = c.get_state_strict(ObservationScope.FARMING)
+                    t0 = time.perf_counter()
+                    ok_t, msg_t = _run_task(task)
+                    st_a = c.get_state_strict(ObservationScope.FARMING)
+                    wall_s = round(time.perf_counter() - t0, 3)
+                    obs_ticks = int(st_a.tick - st_b.tick)
+                    rec = {
+                        "run_id": run_id, "mode": mode, "day": day,
+                        "task_id": task.task_id, "kind": task.kind, "retry_index": retry_idx,
+                        "ok": ok_t, "msg": msg_t,
+                        "observed_ticks": obs_ticks, "wall_s": wall_s,
+                        "clock_before": st_b.time.time_of_day, "clock_after": st_a.time.time_of_day,
+                        "stamina_before": st_b.player.stamina, "stamina_after": st_a.player.stamina,
+                        "cash_delta": st_a.player.money - st_b.player.money,
+                        "loc_before": st_b.player.location, "loc_after": st_a.player.location,
+                        "goals_after": goals.__dict__,
+                    }
+                    journal.append_option(rec)
+                    day_log["tasks"].append({"task": task.task_id, "kind": task.kind, "ok": ok_t, "msg": msg_t, "observed_ticks": obs_ticks, "wall_s": wall_s, "retry_index": retry_idx})
+                    if not ok_t and msg_t != "safety_gate_skip":
+                        res["task_failures"] += 1
+                        res["failed_tasks"].append({"day": day, "kind": task.kind, "msg": msg_t, "retry_index": retry_idx})
+                    return ok_t, msg_t
+
                 if mode == "fixed":
+                    # R2 Finding 5: unified retry budget (<=2 attempts per task kind) across BOTH fixed and rolling!
                     for task in plan:
                         if task.kind == "return_sleep":
                             break
-                        ok_t, msg_t = _run_task(task)
-                        day_log["tasks"].append({"task": task.task_id, "kind": task.kind, "ok": ok_t, "msg": msg_t})
+                        for attempt in range(2):
+                            ok_t, msg_t = _run_task_with_receipt(task, attempt)
+                            if ok_t or msg_t == "safety_gate_skip":
+                                break
+                            retries[task.kind] = retries.get(task.kind, 0) + 1
                 else:
                     for _ in range(12):
                         st_cur = c.get_state_strict(ObservationScope.FARMING)
                         cur_plan = generate_day_plan(st_cur, goals, shop_open_today=shop_open)
-                        # Pick first non-sleep task not yet finished today and under retry cap.
                         nxt = next(
                             (t for t in cur_plan if t.kind != "return_sleep" and t.kind not in done_kinds_today and retries.get(t.kind, 0) < 2 and can_attempt_task(t, st_cur)),
                             None,
                         )
                         if nxt is None:
                             break
-                        ok_t, msg_t = _run_task(nxt)
-                        day_log["tasks"].append({"task": nxt.task_id, "kind": nxt.kind, "ok": ok_t, "msg": msg_t})
+                        attempt = retries.get(nxt.kind, 0)
+                        ok_t, msg_t = _run_task_with_receipt(nxt, attempt)
                         if ok_t:
                             if nxt.kind != "ship":
                                 done_kinds_today.add(nxt.kind)
@@ -541,8 +587,11 @@ def _run_arm_days_2_to_8(
 
             res["goals"] = goals.__dict__
             res["all_goals_done"] = goals.all_done()
-            res["ok"] = res["all_goals_done"] and res["e_d_all_zero"] and res["safety_incidents"] == 0
+            res["termination_reason"] = "completed_day8" if goals.all_done() else "day8_incomplete_goals"
+            res["final_ok"] = res["all_goals_done"] and res["e_d_all_zero"] and res["safety_incidents"] == 0
+            res["ok"] = res["final_ok"]
     except Exception as exc:
+        res["termination_reason"] = str(exc)
         res["error"] = f"{type(exc).__name__}:{exc}"
         print(f"  [{run_id}:{mode}] ERROR: {res['error']}", flush=True)
     finally:
@@ -588,16 +637,14 @@ def main() -> None:
         if frozen.get("code_hashes") != _code_hashes():
             raise RuntimeError("Frozen code hash mismatch!")
         out.mkdir(parents=True, exist_ok=False)
+        workers = validate_worker_count(args.workers)
         specs = list(enumerate(frozen["roots"], 1))
         def _run_pair(item: tuple[int, dict[str, Any]]) -> dict[str, Any]:
             idx, spec = item
-            # Stagger parallel SMAPI cold starts to avoid simultaneous launch contention.
-            if args.workers > 1 and (idx - 1) > 0:
-                time.sleep(15.0 * ((idx - 1) % args.workers))
             print(f"=== Week root {idx}/{len(specs)}: {spec['root_id']} (first={spec['first_mode']}) ===", flush=True)
             return run_week_root(out / spec["root_id"], root_id=spec["root_id"], first_mode=spec["first_mode"], farmer_name=f"D16w{idx}", max_day=args.max_day)
-        if args.workers > 1:
-            with ThreadPoolExecutor(max_workers=args.workers) as ex:
+        if workers > 1:
+            with ThreadPoolExecutor(max_workers=workers) as ex:
                 pairs = list(ex.map(_run_pair, specs))
         else:
             pairs = [_run_pair(it) for it in specs]

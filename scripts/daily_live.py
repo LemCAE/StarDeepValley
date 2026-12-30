@@ -11,6 +11,7 @@ import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 from typing import Any
 
@@ -18,6 +19,43 @@ from stardeep.client import BridgeError, StarDeepBridgeClient
 from stardeep.protocol import AdminCommand, AgentAction, ObservationScope, RunMode
 from stardeep.recording.day_ledger import RunJournal, inventory_multiset, sha256_dir, sha256_file
 from stardeep.skills.daily import SleepCancelSkill, SleepNightSkill, validate_save_folder_name
+
+MAX_PARALLEL_WORKERS = 2
+MIN_COLD_START_INTERVAL_S = 15.0
+_LAUNCH_LOCK = threading.Lock()
+_LAST_LAUNCH_MONO = 0.0
+
+
+def validate_worker_count(workers: int) -> int:
+    """Enforce R2 cap: formal runs allow at most 2 independent SMAPI workers."""
+    w = int(workers)
+    if w < 1 or w > MAX_PARALLEL_WORKERS:
+        raise ValueError(f"workers={w} out of R2-approved range [1, {MAX_PARALLEL_WORKERS}]")
+    return w
+
+
+def _acquire_cold_start_slot(min_interval_s: float = MIN_COLD_START_INTERVAL_S) -> float:
+    """Serialize SMAPI cold starts across threads & processes with >=15s spacing."""
+    global _LAST_LAUNCH_MONO
+    with _LAUNCH_LOCK:
+        # Cross-process advisory timestamp under RUNS/.smapi_last_launch.txt
+        RUNS.mkdir(parents=True, exist_ok=True)
+        stamp_file = RUNS / ".smapi_last_launch.txt"
+        now_wall = time.time()
+        last_wall = 0.0
+        try:
+            if stamp_file.exists():
+                last_wall = float(stamp_file.read_text(encoding="utf-8").strip())
+        except Exception:
+            last_wall = 0.0
+        wait_mono = max(0.0, min_interval_s - (time.monotonic() - _LAST_LAUNCH_MONO)) if _LAST_LAUNCH_MONO > 0 else 0.0
+        wait_wall = max(0.0, min_interval_s - (now_wall - last_wall)) if last_wall > 0 else 0.0
+        wait_s = max(wait_mono, wait_wall)
+        if wait_s > 0:
+            time.sleep(wait_s)
+        _LAST_LAUNCH_MONO = time.monotonic()
+        stamp_file.write_text(f"{time.time():.3f}", encoding="utf-8")
+        return round(wait_s, 2)
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNS = ROOT / "data/experiments/runs"
@@ -94,6 +132,7 @@ def isolated_session(
     client = StarDeepBridgeClient(port=port, max_reconnect_attempts=1, timeout=20.0)
     proc = None
     try:
+        stagger_waited_s = _acquire_cold_start_slot()
         env = dict(os.environ, STARDEEP_SAVES_DIR=str(saves))
         proc = subprocess.Popen(
             [str(GAME / "StardewModdingAPI.exe"), "--mods-path", str(mod.parent)],
@@ -153,16 +192,28 @@ def isolated_session(
         if not metrics.get("harmony_applied") or not metrics.get("paused"):
             raise RuntimeError(f"Step gating failed: {metrics}")
 
-        admin_reject_test: dict[str, Any] = {"tested": False}
+        admin_reject_test: dict[str, Any] = {
+            "tested": False,
+            "lock_ok": False,
+            "agent_action_rejected": False,
+            "cold_start_wait_s": stagger_waited_s,
+            "recorded_at": time.strftime("%Y-%m-%dT%H:%M:%S"),
+        }
         if lock_admin_after_handoff:
             lock_resp = client.send_admin(AdminCommand(command_type="lock_admin"))
             admin_reject_test["lock_ok"] = bool(lock_resp.get("admin_locked"))
+            if not admin_reject_test["lock_ok"]:
+                (folder / "admin_lock.json").write_text(json.dumps(admin_reject_test, indent=2), encoding="utf-8")
+                raise RuntimeError(f"SECURITY VIOLATION: lock_admin did not lock admin channel: {lock_resp}")
             try:
                 client.send_admin(AdminCommand(command_type="advance_to_next_day"))
                 raise RuntimeError("SECURITY VIOLATION: admin command succeeded after lock_admin!")
             except BridgeError as exc:
                 admin_reject_test["admin_after_lock_code"] = exc.code
                 admin_reject_test["tested"] = (exc.code == "ADMIN_LOCKED")
+            if not admin_reject_test["tested"]:
+                (folder / "admin_lock.json").write_text(json.dumps(admin_reject_test, indent=2), encoding="utf-8")
+                raise RuntimeError(f"SECURITY VIOLATION: unexpected admin error code after lock: {admin_reject_test}")
             # Also verify Python AgentAction rejects admin names locally before transport
             try:
                 AgentAction(action_type="advance_to_next_day")
@@ -170,27 +221,45 @@ def isolated_session(
             except Exception as exc:
                 admin_reject_test["agent_action_rejected"] = True
                 admin_reject_test["agent_action_error"] = str(exc)[:120]
+            (folder / "admin_lock.json").write_text(json.dumps(admin_reject_test, indent=2), encoding="utf-8")
 
         yield client, hello, admin_reject_test
     finally:
-        # Never force-kill while saving!
+        # Never force-kill while saving or when save state is UNKNOWN!
+        save_state_known_idle = False
+        save_check_error: str | None = None
         try:
             if client.connected:
-                wait_save_end = time.monotonic() + 30.0
+                wait_save_end = time.monotonic() + 45.0
                 while time.monotonic() < wait_save_end:
                     st = client.get_state(ObservationScope.MINIMAL)
-                    if not st.metadata.get("is_saving"):
+                    meta = st.metadata or {}
+                    if "is_saving" in meta and not meta.get("is_saving") and meta.get("save_stage") != "saving":
+                        save_state_known_idle = True
                         break
                     time.sleep(0.25)
-        except Exception:
-            pass
+        except Exception as exc:
+            save_check_error = f"{type(exc).__name__}:{exc}"
         client.close()
         if proc is not None and proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=15)
-            except subprocess.TimeoutExpired:
-                proc.kill()
+            if save_state_known_idle or proc.poll() is not None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=15)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+            else:
+                # Graceful terminate request only; NEVER force-kill when save state is unknown/active!
+                (folder / "shutdown_warning.json").write_text(
+                    json.dumps({"save_state_known_idle": False, "error": save_check_error, "action": "graceful_terminate_only_no_kill"}, indent=2),
+                    encoding="utf-8",
+                )
+                proc.terminate()
+                try:
+                    proc.wait(timeout=30)
+                except subprocess.TimeoutExpired:
+                    # Leave explicit marker instead of hard-killing an uncertain write!
+                    pass
         config["PrivilegedChannelEnabled"] = False
         cfg_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
 

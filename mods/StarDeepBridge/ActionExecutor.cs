@@ -258,6 +258,9 @@ public sealed class ActionExecutor
             {
                 if (Game1.activeClickableMenu is not ShopMenu sm)
                     return Result(actionId, false, level, actionType, 0, "NOT_IN_SHOP", "No active ShopMenu.");
+                // R2 validated scope: Pierre's SeedShop normal gold seed purchases only.
+                if (!string.Equals(sm.ShopId, "SeedShop", StringComparison.OrdinalIgnoreCase))
+                    return Result(actionId, false, level, actionType, 0, "UNSUPPORTED_SHOP", $"shop_buy currently limited to SeedShop (got '{sm.ShopId}').");
                 if (sm.currency != 0)
                     return Result(actionId, false, level, actionType, 0, "UNSUPPORTED_CURRENCY", "Only gold shops are supported.");
                 string wantId = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("item_id", out var idEl2) ? (idEl2.GetString() ?? "") : "";
@@ -269,6 +272,8 @@ public sealed class ActionExecutor
                         || string.Equals(it.ItemId, wantId, StringComparison.OrdinalIgnoreCase))));
                 if (sal == null || !sm.itemPriceAndStock.TryGetValue(sal, out var stockInfo))
                     return Result(actionId, false, level, actionType, 0, "ITEM_NOT_FOR_SALE", $"Item '{wantId}' not found in shop.");
+                if (sal is not StardewValley.Object salObj || salObj.Category != StardewValley.Object.SeedsCategory)
+                    return Result(actionId, false, level, actionType, 0, "UNSUPPORTED_ITEM_TYPE", $"shop_buy currently limited to SeedsCategory in SeedShop.");
                 int unitPrice = stockInfo.Price;
                 int avail = stockInfo.Stock;
                 if (avail < qty)
