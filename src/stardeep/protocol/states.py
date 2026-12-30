@@ -107,6 +107,7 @@ class WorldTimeState(BaseModel):
     time_of_day: int = 600  # 600 = 6:00 AM, 2600 = 2:00 AM
     weather: str = "Sun"
     tomorrow_weather: str = "Sun"
+    is_raining: bool = False
     daily_luck: float = 0.0
     is_outdoor: bool = True
 
@@ -163,9 +164,14 @@ class CropState(BaseModel):
     tile_x: int
     tile_y: int
     crop_id: str
+    harvest_item_id: str = ""
+    seed_id: str = ""
     name: str
     phase: int = 0
     days_in_phase: int = 0
+    phase_days: list[int] = Field(default_factory=list)
+    full_grown: bool = False
+    fertilizer: str = ""
     days_to_harvest: int = 0
     watered: bool = False
     ready_to_harvest: bool = False
@@ -203,6 +209,8 @@ class FarmState(BaseModel):
     sprinklers: list[tuple[int, int, str]] = Field(default_factory=list)
     machines: list[MachineState] = Field(default_factory=list)
     buildings: list[BuildingState] = Field(default_factory=list)
+    shipping_bin_location: tuple[int, int] | None = None
+    farmhouse_entry: tuple[int, int] | None = None
     shipping_bin_value: int = 0
     shipping_bin_items: list[dict[str, Any]] = Field(default_factory=list)
 

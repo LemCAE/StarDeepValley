@@ -65,6 +65,7 @@ def isolated_session(
     load_folder: str | None = None,
     lock_admin_after_handoff: bool = True,
     startup_timeout_s: float = 90.0,
+    local_map_radius: int = 10,
 ):
     """Launch an isolated SMAPI instance strictly pointing to folder/saves/active."""
     folder = folder.resolve()
@@ -85,6 +86,7 @@ def isolated_session(
         IsolatedSavesDir=str(saves),
         PersonalSavesGuard=True,
         PrivilegedChannelEnabled=True,
+        LocalMapWindowRadius=local_map_radius,
     )
     cfg_path = mod / "config.json"
     cfg_path.write_text(json.dumps(config, indent=2), encoding="utf-8")

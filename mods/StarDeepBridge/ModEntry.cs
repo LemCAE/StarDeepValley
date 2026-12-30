@@ -390,6 +390,9 @@ public sealed class ModEntry : Mod
                     return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = new { stage = "entering" } };
                 }
                 bool pond = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("pond", out var lab) && lab.GetBoolean();
+                bool d14 = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("d14", out var d14El) && d14El.GetBoolean();
+                int clearedObjects = 0;
+                int clearedClumps = 0;
                 int sx = 58, sy = 22, water = 40, stamina = who.MaxStamina;
                 if (pond)
                 {
@@ -402,13 +405,41 @@ public sealed class ModEntry : Mod
                         return Error(req.RequestId, "INVALID_SCENARIO", "Invalid pond fixture.");
                     var area = new Microsoft.Xna.Framework.Rectangle(61 * 64, 26 * 64, 9 * 64, 8 * 64);
                     foreach (var clump in farm.resourceClumps.Where(c => c.getBoundingBox().Intersects(area)).ToList())
+                    {
                         farm.resourceClumps.Remove(clump);
+                        clearedClumps++;
+                    }
+                }
+                if (d14)
+                {
+                    // One-time pre-handoff corridor clearing between 4-plot patch, FarmHouse door, and Shipping Bin.
+                    var area = new Microsoft.Xna.Framework.Rectangle(54 * 64, 13 * 64, 21 * 64, 13 * 64);
+                    foreach (var clump in farm.resourceClumps.Where(c => c.getBoundingBox().Intersects(area)).ToList())
+                    {
+                        farm.resourceClumps.Remove(clump);
+                        clearedClumps++;
+                    }
+                    for (int x = 54; x <= 74; x++)
+                    for (int y = 13; y <= 25; y++)
+                    {
+                        var tile = new Microsoft.Xna.Framework.Vector2(x, y);
+                        if (farm.objects.ContainsKey(tile))
+                        {
+                            farm.objects.Remove(tile);
+                            clearedObjects++;
+                        }
+                        if (farm.terrainFeatures.TryGetValue(tile, out var tf) && tf is StardewValley.TerrainFeatures.Tree or StardewValley.TerrainFeatures.Grass or StardewValley.TerrainFeatures.HoeDirt)
+                        {
+                            farm.terrainFeatures.Remove(tile);
+                            clearedObjects++;
+                        }
+                    }
                 }
                 for (int x = pond ? 61 : 53; x <= (pond ? 69 : 63); x++)
                 for (int y = pond ? 26 : 18; y <= (pond ? 33 : 27); y++)
                 {
                     var tile = new Microsoft.Xna.Framework.Vector2(x, y);
-                    farm.objects.Remove(tile);
+                    if (farm.objects.Remove(tile)) clearedObjects++;
                     farm.terrainFeatures.Remove(tile);
                 }
                 who.Halt();
@@ -438,7 +469,12 @@ public sealed class ModEntry : Mod
                     can.WaterLeft = water;
                 Game1.timeOfDay = 600;
                 Game1.gameTimeInterval = 0;
-                return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = new { stage = "ready" } };
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new { stage = "ready", cleared_objects = clearedObjects, cleared_clumps = clearedClumps },
+                };
             }
 
             case "probe_seed_shop":

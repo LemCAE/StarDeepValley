@@ -155,6 +155,26 @@ public sealed class ActionExecutor
                 Game1.pressActionButton(Game1.GetKeyboardState(), Game1.input.GetMouseState(), Game1.input.GetGamePadState());
                 return Result(actionId, true, level, actionType, 1, null, "interact invoked");
 
+            case "ship_held":
+            {
+                var who = Game1.player;
+                if (!who.CanMove || who.UsingTool || Game1.activeClickableMenu != null || Game1.eventUp)
+                    return Result(actionId, false, level, actionType, 0, "CANNOT_SHIP", "Player cannot act right now.");
+                if (who.currentLocation is not Farm farm)
+                    return Result(actionId, false, level, actionType, 0, "NOT_ON_FARM", "Shipping bin is on Farm.");
+                var obj = who.ActiveObject;
+                if (obj == null || !obj.canBeShipped())
+                    return Result(actionId, false, level, actionType, 0, "ITEM_NOT_SHIPPABLE", "Active item is not shippable.");
+                var tile = who.Tile + Utility.getTranslatedVector2(Microsoft.Xna.Framework.Vector2.Zero, who.FacingDirection, 1);
+                var bin = farm.buildings.OfType<StardewValley.Buildings.ShippingBin>()
+                    .FirstOrDefault(b => tile.X >= b.tileX.Value && tile.X < b.tileX.Value + b.tilesWide.Value
+                        && tile.Y >= b.tileY.Value && tile.Y < b.tileY.Value + b.tilesHigh.Value);
+                if (bin == null)
+                    return Result(actionId, false, level, actionType, 0, "NOT_FACING_BIN", $"Tile ({tile.X},{tile.Y}) is not a ShippingBin.");
+                bool okShip = bin.leftClicked();
+                return Result(actionId, okShip, level, actionType, 1, okShip ? null : "SHIP_FAILED", $"ShippingBin.leftClicked at ({tile.X},{tile.Y}) => {okShip}");
+            }
+
             case "close_menu":
                 ClearVirtualReel();
                 if (Game1.activeClickableMenu is SaveGameMenu or ShippingMenu or LevelUpMenu)

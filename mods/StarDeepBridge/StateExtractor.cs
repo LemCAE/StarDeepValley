@@ -198,6 +198,7 @@ public sealed class StateExtractor
             ["days_played"] = (int)Game1.stats.DaysPlayed,
             ["time_of_day"] = Game1.timeOfDay,
             ["weather"] = GetWeatherName(),
+            ["is_raining"] = Game1.isRaining || Game1.isGreenRain,
             ["tomorrow_weather"] = Game1.weatherForTomorrow,
             ["daily_luck"] = Math.Round(Game1.player?.DailyLuck ?? 0.0, 4),
             ["is_outdoor"] = Game1.currentLocation?.IsOutdoors ?? false,
@@ -232,8 +233,11 @@ public sealed class StateExtractor
                 var tileVec = new Vector2(x, y);
                 if (loc.CanRefillWateringCanOnTile(x,y))
                     refill.Add(new[] {x,y});
-                bool passable = loc.isTilePassable(new xTile.Dimensions.Location(x, y), Game1.viewport)
-                    && !loc.Objects.ContainsKey(tileVec);
+                bool passable = !loc.IsTileBlockedBy(
+                    tileVec,
+                    CollisionMask.All,
+                    CollisionMask.Characters | CollisionMask.Farmers
+                );
                 row.Add(passable ? 1 : 0);
 
                 if (loc.Objects.TryGetValue(tileVec, out var obj))
@@ -369,9 +373,14 @@ public sealed class StateExtractor
                     ["tile_x"] = tx,
                     ["tile_y"] = ty,
                     ["crop_id"] = c.indexOfHarvest.Value ?? "",
+                    ["harvest_item_id"] = c.indexOfHarvest.Value ?? "",
+                    ["seed_id"] = c.netSeedIndex.Value ?? "",
                     ["name"] = c.indexOfHarvest.Value ?? "Crop",
                     ["phase"] = c.currentPhase.Value,
                     ["days_in_phase"] = c.dayOfCurrentPhase.Value,
+                    ["phase_days"] = c.phaseDays.ToList(),
+                    ["full_grown"] = c.fullyGrown.Value,
+                    ["fertilizer"] = dirt.fertilizer.Value ?? "",
                     ["watered"] = dirt.state.Value == HoeDirt.watered,
                     ["ready_to_harvest"] = ready,
                     ["dead"] = c.dead.Value,
@@ -427,6 +436,8 @@ public sealed class StateExtractor
             });
         }
 
+        var binLoc = farm.GetStarterShippingBinLocation();
+        var fhEntry = farm.GetMainFarmHouseEntry();
         return new Dictionary<string, object?>
         {
             ["tilled_tiles"] = tilled,
@@ -435,6 +446,8 @@ public sealed class StateExtractor
             ["sprinklers"] = sprinklers,
             ["machines"] = machines,
             ["buildings"] = buildings,
+            ["shipping_bin_location"] = new[] { (int)binLoc.X, (int)binLoc.Y },
+            ["farmhouse_entry"] = new[] { fhEntry.X, fhEntry.Y },
             ["shipping_bin_value"] = shippingValue,
             ["shipping_bin_items"] = shippingItems,
         };
@@ -584,7 +597,7 @@ public sealed class StateExtractor
             var totals = ReadField<List<int>>(sm, "categoryTotals") ?? new List<int>();
             var catItems = ReadField<List<List<Item>>>(sm, "categoryItems") ?? new List<List<Item>>();
             var shipped = new List<Dictionary<string, object?>>();
-            for (int c = 0; c < catItems.Count; c++)
+            for (int c = 0; c < catItems.Count && c < ShippingMenu.total_category; c++)
             {
                 if (catItems[c] == null) continue;
                 foreach (var it in catItems[c])

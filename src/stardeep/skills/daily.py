@@ -558,10 +558,20 @@ class SleepNightSkill:
             cur_px = (state.player.x, state.player.y)
             if abs(cur_px[0] - last_px[0]) < 0.5 and abs(cur_px[1] - last_px[1]) < 0.5:
                 stall += 1
-                if stall >= 3:
+                if stall >= 2:
+                    # Subpixel corner snag near bed frame: nudge orthogonally toward bed_spot center.
+                    bx, by = state.map.bed_spot if (state.map and state.map.bed_spot) else next(iter(bed_tiles))
+                    if d in (1, 3):
+                        nudge_d = 0 if state.player.y > 64.0 * by else 2
+                    else:
+                        nudge_d = 3 if state.player.x > 64.0 * bx else 1
+                    state, _, _ = _submit_and_step(
+                        client, AgentAction(action_type="move", params={"direction": nudge_d}, repeat_ticks=4),
+                        self.journal, run_id=self.run_id, episode=episode, day=day, scope=scope,
+                    )
                     replans += 1
                     stall = 0
-                    if replans > 2:
+                    if replans > 6:
                         state, _, _ = _submit_and_step(
                             client, AgentAction(action_type="interact"),
                             self.journal, run_id=self.run_id, episode=episode, day=day, scope=scope,
@@ -609,8 +619,8 @@ class SleepNightSkill:
                     "step_info": step_info,
                 })
 
-            if state.menu.is_shipping_screen and not shipping_confirmed:
-                if state.menu.shipping_intro_done and not state.menu.shipping_outro:
+            if state.menu.is_shipping_screen:
+                if not shipping_confirmed and state.menu.shipping_intro_done and not state.menu.shipping_outro:
                     menus_handled.append({
                         "menu": "ShippingMenu",
                         "totals": list(state.menu.shipping_totals),
