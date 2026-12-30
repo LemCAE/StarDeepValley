@@ -17,6 +17,7 @@ public sealed class ActionExecutor
         "set_money", "give_item", "spawn_item", "spawn_monster",
         "set_crop_ready", "set_time", "set_weather", "set_luck",
         "teleport", "reset", "load_scenario", "set_run_mode",
+        "prepare_farm_trial",
     };
 
     private bool _holdingReel = false;
@@ -127,6 +128,19 @@ public sealed class ActionExecutor
                 bool hold = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("hold", out var hEl) && hEl.GetBoolean();
                 SetHoldReel(hold);
                 return Result(actionId, true, level, actionType, repeatTicks, null, $"hold_reel={hold}");
+
+            case "plant_seed":
+            {
+                var who = Game1.player;
+                if (!who.CanMove || who.UsingTool || Game1.activeClickableMenu != null || Game1.eventUp
+                    || who.CurrentItem is not StardewValley.Object seed || seed.Category != StardewValley.Object.SeedsCategory)
+                    return Result(actionId, false, level, actionType, 0, "CANNOT_PLANT", "Select seeds and face the plot.");
+                var tile = who.Tile + Utility.getTranslatedVector2(Microsoft.Xna.Framework.Vector2.Zero, who.FacingDirection, 1);
+                int x = (int)tile.X * 64 + 32, y = (int)tile.Y * 64 + 32;
+                bool planted = Utility.playerCanPlaceItemHere(who.currentLocation, seed, x, y, who, false)
+                    && Utility.tryToPlaceItem(who.currentLocation, seed, x, y);
+                return Result(actionId, planted, level, actionType, 1, planted ? null : "PLACEMENT_FAILED", "Seed placement");
+            }
 
             case "use_tool":
                 if (!Game1.player.CanMove)

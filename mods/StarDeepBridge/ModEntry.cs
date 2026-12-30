@@ -13,6 +13,7 @@ public sealed class ModEntry : Mod
     private StateExtractor _stateExtractor = null!;
     private ActionExecutor _actionExecutor = null!;
     private TcpBridgeServer _server = null!;
+    private Farmer? _labFarmer;
 
     public override void Entry(IModHelper helper)
     {
@@ -230,6 +231,7 @@ public sealed class ModEntry : Mod
                 Game1.player.farmName.Value = farmName;
                 Game1.whichFarm = 0;
                 Game1.game1.loadForNewGame(false);
+                _labFarmer = Game1.player;
                 if (Game1.activeClickableMenu is StardewValley.Menus.TitleMenu tm)
                 {
                     tm.createdNewCharacter(skipIntro: true);
@@ -345,6 +347,41 @@ public sealed class ModEntry : Mod
                         ["season_before"] = Game1.currentSeason,
                     },
                 };
+            }
+
+            case "prepare_farm_trial":
+            {
+                // Disposable new-game lab only. Never invoked by the skill or during a trial.
+                if (!Context.IsWorldReady || Game1.player != _labFarmer || !_runMode.Paused
+                    || Game1.year != 1 || Game1.currentSeason != "spring" || Game1.dayOfMonth != 1
+                    || Game1.player.UsingTool || Game1.activeClickableMenu != null)
+                    return Error(req.RequestId, "INVALID_SCENARIO", "Requires a paused fresh spring lab.");
+                var farm = Game1.getFarm();
+                var who = Game1.player;
+                if (who.currentLocation != farm)
+                {
+                    Game1.warpFarmer("Farm", 58, 22, 0);
+                    return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = new { stage = "entering" } };
+                }
+                for (int x = 53; x <= 63; x++)
+                for (int y = 18; y <= 27; y++)
+                {
+                    var tile = new Microsoft.Xna.Framework.Vector2(x, y);
+                    farm.objects.Remove(tile);
+                    farm.terrainFeatures.Remove(tile);
+                }
+                who.Halt();
+                // setTileLocation preserves subpixel offsets from the preceding walk.
+                who.Position = new Microsoft.Xna.Framework.Vector2(58 * 64, 22 * 64 + 16);
+                who.faceDirection(0);
+                who.Stamina = who.MaxStamina;
+                who.Items[6] = ItemRegistry.Create("(O)472", 15);
+                who.CurrentToolIndex = 0;
+                foreach (var can in who.Items.OfType<StardewValley.Tools.WateringCan>())
+                    can.WaterLeft = 40;
+                Game1.timeOfDay = 600;
+                Game1.gameTimeInterval = 0;
+                return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = new { stage = "ready" } };
             }
 
             case "probe_seed_shop":

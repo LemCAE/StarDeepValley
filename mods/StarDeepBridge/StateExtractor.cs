@@ -140,6 +140,8 @@ public sealed class StateExtractor
             ["total_earnings"] = p.totalMoneyEarned,
             ["current_tool_index"] = p.CurrentToolIndex,
             ["active_tool"] = p.CurrentTool?.Name,
+            ["using_tool"] = p.UsingTool,
+            ["water_left"] = p.Items.OfType<WateringCan>().FirstOrDefault()?.WaterLeft,
             ["is_moving"] = p.isMoving(),
             ["can_move"] = p.CanMove,
             ["skills"] = new Dictionary<string, object?>

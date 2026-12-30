@@ -86,6 +86,8 @@ class PlayerState(BaseModel):
     total_earnings: int = 0
     current_tool_index: int = 0
     active_tool: str | None = None
+    using_tool: bool = False
+    water_left: int | None = None
     is_moving: bool = False
     can_move: bool = True
     skills: SkillLevels = Field(default_factory=SkillLevels)

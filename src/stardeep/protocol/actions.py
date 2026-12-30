@@ -12,6 +12,7 @@ from stardeep.protocol.version import PROTOCOL_VERSION
 
 FORBIDDEN_AGENT_ACTION_PREFIXES = ("admin.", "cheat.", "env.", "debug.")
 FORBIDDEN_AGENT_ACTIONS = frozenset({
+    "prepare_farm_trial",
     "set_money",
     "give_item",
     "spawn_item",
