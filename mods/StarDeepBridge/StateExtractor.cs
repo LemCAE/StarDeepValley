@@ -205,6 +205,7 @@ public sealed class StateExtractor
 
         var grid = new List<List<int>>();
         var interactables = new List<Dictionary<string, object?>>();
+        var refill = new List<int[]>();
 
         for (int y = oy; y < oy + h; y++)
         {
@@ -212,6 +213,8 @@ public sealed class StateExtractor
             for (int x = ox; x < ox + w; x++)
             {
                 var tileVec = new Vector2(x, y);
+                if (loc.CanRefillWateringCanOnTile(x,y))
+                    refill.Add(new[] {x,y});
                 bool passable = loc.isTilePassable(new xTile.Dimensions.Location(x, y), Game1.viewport)
                     && !loc.Objects.ContainsKey(tileVec);
                 row.Add(passable ? 1 : 0);
@@ -240,6 +243,7 @@ public sealed class StateExtractor
             ["origin_x"] = ox,
             ["origin_y"] = oy,
             ["passable_grid"] = grid,
+            ["refill_tiles"] = refill,
             ["interactables"] = interactables,
         };
     }

@@ -363,8 +363,23 @@ public sealed class ModEntry : Mod
                     Game1.warpFarmer("Farm", 58, 22, 0);
                     return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = new { stage = "entering" } };
                 }
-                for (int x = 53; x <= 63; x++)
-                for (int y = 18; y <= 27; y++)
+                bool pond = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("pond", out var lab) && lab.GetBoolean();
+                int sx = 58, sy = 22, water = 40, stamina = who.MaxStamina;
+                if (pond)
+                {
+                    sx = p.GetProperty("x").GetInt32();
+                    sy = p.GetProperty("y").GetInt32();
+                    water = p.GetProperty("water").GetInt32();
+                    stamina = p.GetProperty("stamina").GetInt32();
+                    if (sx < 62 || sx > 69 || sy < 28 || sy > 32 || sx == 65
+                        || water < 0 || water > 40 || stamina < 4 || stamina > who.MaxStamina)
+                        return Error(req.RequestId, "INVALID_SCENARIO", "Invalid pond fixture.");
+                    var area = new Microsoft.Xna.Framework.Rectangle(61 * 64, 26 * 64, 9 * 64, 8 * 64);
+                    foreach (var clump in farm.resourceClumps.Where(c => c.getBoundingBox().Intersects(area)).ToList())
+                        farm.resourceClumps.Remove(clump);
+                }
+                for (int x = pond ? 61 : 53; x <= (pond ? 69 : 63); x++)
+                for (int y = pond ? 26 : 18; y <= (pond ? 33 : 27); y++)
                 {
                     var tile = new Microsoft.Xna.Framework.Vector2(x, y);
                     farm.objects.Remove(tile);
@@ -372,13 +387,29 @@ public sealed class ModEntry : Mod
                 }
                 who.Halt();
                 // setTileLocation preserves subpixel offsets from the preceding walk.
-                who.Position = new Microsoft.Xna.Framework.Vector2(58 * 64, 22 * 64 + 16);
+                who.Position = new Microsoft.Xna.Framework.Vector2(sx * 64, sy * 64 + 16);
                 who.faceDirection(0);
-                who.Stamina = who.MaxStamina;
+                who.Stamina = stamina;
                 who.Items[6] = ItemRegistry.Create("(O)472", 15);
+                if (pond)
+                {
+                    who.Items[7] = ItemRegistry.Create("(O)475", 15);
+                    who.Items[8] = ItemRegistry.Create("(O)477", 15);
+                    who.Items[9] = ItemRegistry.Create("(O)474", 15);
+                    if (p.GetProperty("rocks").GetBoolean())
+                    {
+                        for (int y = 29; y <= 31; y++)
+                        {
+                            var tile = new Microsoft.Xna.Framework.Vector2(65, y);
+                            var stone = ItemRegistry.Create<StardewValley.Object>("(O)343");
+                            stone.TileLocation = tile;
+                            farm.objects[tile] = stone;
+                        }
+                    }
+                }
                 who.CurrentToolIndex = 0;
                 foreach (var can in who.Items.OfType<StardewValley.Tools.WateringCan>())
-                    can.WaterLeft = 40;
+                    can.WaterLeft = water;
                 Game1.timeOfDay = 600;
                 Game1.gameTimeInterval = 0;
                 return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = new { stage = "ready" } };
