@@ -133,6 +133,7 @@ class MapState(BaseModel):
     origin_x: int = 0
     origin_y: int = 0
     passable_grid: list[list[int]] = Field(default_factory=list)  # 1=walkable, 0=blocked
+    diggable_grid: list[list[int]] = Field(default_factory=list)  # 1=diggable soil, 0=not diggable
     refill_tiles: list[tuple[int, int]] = Field(default_factory=list)
     interactables: list[InteractableObject] = Field(default_factory=list)
     doors: list[dict[str, Any]] = Field(default_factory=list)

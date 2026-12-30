@@ -18,7 +18,7 @@ from stardeep.world_model.paired import PairedRecordStore
 
 
 class ControlRequest(BaseModel):
-    command: str  # pause | resume | stop | manual_on | manual_off | interrupt
+    command: str  # pause | resume | step_once | stop | manual_on | manual_off | interrupt
     payload: dict[str, Any] = {}
 
 
@@ -42,6 +42,15 @@ class MonitorState:
         self.logs: list[dict[str, Any]] = []
         self.latest_benchmark: dict[str, Any] = {}
         self.latest_state: dict[str, Any] = {}
+        self.daily_status: dict[str, Any] = {}
+        self.recent_options: list[dict[str, Any]] = []
+        self.takeover_receipts: list[dict[str, Any]] = []
+        self.control_flags: dict[str, bool] = {
+            "paused": False,
+            "step_once": False,
+            "stop": False,
+            "manual_override": False,
+        }
         self.kb = KnowledgeBase()
         root = Path(__file__).resolve().parents[3]
         self.model_hub = ModelHub(root / "data" / "experiments" / "models")
@@ -72,6 +81,10 @@ def create_monitor_app(state: MonitorState | None = None) -> FastAPI:
             "runtime": rt_status,
             "game_state": game_state,
             "benchmark": hub.latest_benchmark,
+            "daily_status": hub.daily_status,
+            "recent_options": hub.recent_options[-20:],
+            "takeover_receipts": hub.takeover_receipts[-20:],
+            "control_flags": dict(hub.control_flags),
             "modules": [
                 {"id": "playground", "name": "Playground", "status": "phase0_ready"},
                 {"id": "training_lab", "name": "Training Lab", "status": "reserved"},
@@ -89,21 +102,45 @@ def create_monitor_app(state: MonitorState | None = None) -> FastAPI:
     @app.post("/api/control")
     def control(req: ControlRequest) -> dict[str, Any]:
         cmd = req.command.lower()
-        if hub.runtime is not None:
-            if cmd == "pause":
+        if cmd == "pause":
+            hub.control_flags["paused"] = True
+            if hub.runtime is not None:
                 hub.runtime.paused = True
-            elif cmd == "resume":
+        elif cmd == "resume":
+            hub.control_flags["paused"] = False
+            hub.control_flags["stop"] = False
+            if hub.runtime is not None:
                 hub.runtime.paused = False
-            elif cmd == "manual_on":
-                hub.runtime.manual_override = True
-            elif cmd == "manual_off":
-                hub.runtime.manual_override = False
-            elif cmd == "interrupt":
+        elif cmd == "step_once":
+            hub.control_flags["step_once"] = True
+            hub.control_flags["paused"] = True
+        elif cmd == "stop":
+            hub.control_flags["stop"] = True
+            if hub.runtime is not None:
+                hub.runtime.paused = True
                 hub.runtime.interrupt()
-            else:
-                raise HTTPException(status_code=400, detail=f"Unknown command: {cmd}")
+        elif cmd == "manual_on":
+            hub.control_flags["manual_override"] = True
+            hub.takeover_receipts.append({"event": "manual_on", "payload": dict(req.payload)})
+            if hub.runtime is not None:
+                hub.runtime.manual_override = True
+        elif cmd == "manual_off":
+            hub.control_flags["manual_override"] = False
+            hub.takeover_receipts.append({"event": "manual_off", "payload": dict(req.payload)})
+            if hub.runtime is not None:
+                hub.runtime.manual_override = False
+        elif cmd == "interrupt":
+            if hub.runtime is not None:
+                hub.runtime.interrupt()
+        else:
+            raise HTTPException(status_code=400, detail=f"Unknown command: {cmd}")
         hub.push_log("control", f"Command executed: {cmd}", req.payload)
-        return {"ok": True, "command": cmd, "runtime_attached": hub.runtime is not None}
+        return {
+            "ok": True,
+            "command": cmd,
+            "control_flags": dict(hub.control_flags),
+            "runtime_attached": hub.runtime is not None,
+        }
 
     @app.get("/api/trajectories")
     def list_trajectories() -> dict[str, Any]:

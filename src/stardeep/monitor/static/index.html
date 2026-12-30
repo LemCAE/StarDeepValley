@@ -30,7 +30,9 @@
   <div class="card" style="margin-bottom:14px;">
     <h2>控制 / 人工接管</h2>
     <button onclick="sendCmd('pause')">暂停</button>
+    <button onclick="sendCmd('step_once')">单步</button>
     <button onclick="sendCmd('resume')">继续</button>
+    <button class="warn" onclick="sendCmd('stop')">停止</button>
     <button class="warn" onclick="sendCmd('manual_on')">开启人工接管</button>
     <button onclick="sendCmd('manual_off')">恢复自动策略</button>
     <button class="warn" onclick="sendCmd('interrupt')">中断当前任务</button>
@@ -81,7 +83,7 @@
       nav.innerHTML = status.modules.map(m =>
         `<span class="${m.status === 'phase0_ready' ? 'active' : ''}" title="${m.status}">${m.name}</span>`
       ).join('');
-      document.getElementById('runtime-json').textContent = JSON.stringify(status.runtime, null, 2);
+      document.getElementById('runtime-json').textContent = JSON.stringify({runtime: status.runtime, control_flags: status.control_flags, daily_status: status.daily_status, recent_options: (status.recent_options || []).slice(-5), takeover_receipts: (status.takeover_receipts || []).slice(-5)}, null, 2);
       document.getElementById('state-json').textContent = JSON.stringify(status.game_state, null, 2);
       document.getElementById('bench-json').textContent = JSON.stringify(status.benchmark, null, 2);
       document.getElementById('logs-json').textContent = JSON.stringify(logs.logs, null, 2);

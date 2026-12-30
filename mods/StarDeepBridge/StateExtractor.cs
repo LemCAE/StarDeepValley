@@ -222,12 +222,14 @@ public sealed class StateExtractor
         int h = Math.Min(mapH - oy, r * 2 + 1);
 
         var grid = new List<List<int>>();
+        var digGrid = new List<List<int>>();
         var interactables = new List<Dictionary<string, object?>>();
         var refill = new List<int[]>();
 
         for (int y = oy; y < oy + h; y++)
         {
             var row = new List<int>(Math.Max(w, 0));
+            var digRow = new List<int>(Math.Max(w, 0));
             for (int x = ox; x < ox + w; x++)
             {
                 var tileVec = new Vector2(x, y);
@@ -238,7 +240,11 @@ public sealed class StateExtractor
                     CollisionMask.All,
                     CollisionMask.Characters | CollisionMask.Farmers
                 );
+                bool diggable = passable
+                    && loc.doesTileHaveProperty(x, y, "Diggable", "Back") != null
+                    && !loc.terrainFeatures.ContainsKey(tileVec);
                 row.Add(passable ? 1 : 0);
+                digRow.Add(diggable ? 1 : 0);
 
                 if (loc.Objects.TryGetValue(tileVec, out var obj))
                 {
@@ -254,6 +260,7 @@ public sealed class StateExtractor
                 }
             }
             grid.Add(row);
+            digGrid.Add(digRow);
         }
 
         var doors = new List<Dictionary<string, object?>>();
@@ -287,6 +294,7 @@ public sealed class StateExtractor
             ["origin_x"] = ox,
             ["origin_y"] = oy,
             ["passable_grid"] = grid,
+            ["diggable_grid"] = digGrid,
             ["refill_tiles"] = refill,
             ["interactables"] = interactables,
             ["doors"] = doors,
