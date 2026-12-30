@@ -2,7 +2,9 @@
 
 以《星露谷物语》（Stardew Valley 1.6.15 / SMAPI 4.5.2）为实验环境的机器学习与分层智能体研究平台。
 
-当前进入 Phase 2。先读[研究路线与实验索引](docs/RESEARCH.md)和[鱼路、作物选择与漏浇风险实验](docs/reports/F07_K00-K03.md)。F07 已用独立真机小游戏评价，K00 取自游戏商店，K01–K03 为受控模拟。运行 `scripts/watering_view.py K03a` 可从本地确认记录和权重生成离线回看页。
+当前处于 Phase 2。先读[研究路线与实验索引](docs/RESEARCH.md)和[真机种植与限时调度 K04–K08](docs/reports/K04-K08.md)。智能体已能在隔离实验田连续整地、播种、浇水并重排任务。用本地真机记录运行 `scripts/field_view.py K08live --run K08b` 可生成路线对照页。
+
+[鱼路、作物选择与漏浇风险实验](docs/reports/F07_K00-K03.md) 中，F07 已用独立真机小游戏评价，K00 取自游戏商店，K01–K03 为受控模拟。运行 `scripts/watering_view.py K03a` 可从本地记录和权重生成风险回看页。
 
 [接管审查与 F01–F06](docs/reports/PHASE1_FISHING.md) 保留了原始基线与迁移诊断。Phase 0.5 的 6/6 来自新档首钓场景，普通难度见 F04 和 F07。
 

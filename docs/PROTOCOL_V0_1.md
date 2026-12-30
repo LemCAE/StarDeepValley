@@ -57,6 +57,12 @@
 - `AgentAction`：`A0`（按键/移动/持杆）、`A1`（移动至坐标/交互/选栏）、`A2`（钓鱼/耕地/播种/浇水/收获）、`A3`（任务）、`A4`（长期目标）。Pydantic 校验显式拒绝 `admin.*`、`cheat.*`、`set_money`、`give_item`、`reset` 等特权指令。
 - `AdminCommand`：仅用于环境管理通道（`reset`、`load_scenario`、`pause`、`resume`、`step`、`set_mode`、`snapshot`），且服务端默认 `privileged_channel_enabled=false`。
 
+### 种植实验扩展
+
+玩家字段增加 `using_tool` 和 `water_left`，后者报告背包中第一把水壶的余量。单格技能 `parsnip_plot` 使用 `farming` 观测和 `target=[x,y]`。普通动作 `plant_seed` 要求手持种子并面向相邻地块，通过游戏自身的放置检查和放置操作执行。动作回执只说明调用结果，完成判定还需检查作物、地块和背包。按 `step` 模式实测的 tick 差计时。
+
+`prepare_farm_trial` 仅限管理通道在隔离新档、首年春一、暂停状态使用。首次进入农场，随后重置限制区域与实验物资。它会清除区域内物体并重置时间，只供一次性实验档使用。策略动作接口拒绝此指令。见 [K04–K08](reports/K04-K08.md)。
+
 ## 6. 批处理与事件推送
 
 - `batch` 请求一次发送多条 `ProtocolRequest`，降低 RTT 开销；
