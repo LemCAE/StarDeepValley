@@ -225,6 +225,7 @@ public sealed class StateExtractor
         var digGrid = new List<List<int>>();
         var interactables = new List<Dictionary<string, object?>>();
         var refill = new List<int[]>();
+        var fishable = new List<int[]>();
 
         for (int y = oy; y < oy + h; y++)
         {
@@ -235,6 +236,8 @@ public sealed class StateExtractor
                 var tileVec = new Vector2(x, y);
                 if (loc.CanRefillWateringCanOnTile(x,y))
                     refill.Add(new[] {x,y});
+                if (loc.isTileFishable(x, y))
+                    fishable.Add(new[] { x, y });
                 bool passable = !loc.IsTileBlockedBy(
                     tileVec,
                     CollisionMask.All,
@@ -296,6 +299,7 @@ public sealed class StateExtractor
             ["passable_grid"] = grid,
             ["diggable_grid"] = digGrid,
             ["refill_tiles"] = refill,
+            ["fishable_tiles"] = fishable,
             ["interactables"] = interactables,
             ["doors"] = doors,
             ["warps"] = warps,
@@ -467,10 +471,18 @@ public sealed class StateExtractor
         bool barActive = Game1.activeClickableMenu is BobberBar;
         var data = new Dictionary<string, object?>
         {
-            ["active"] = barActive || (rod != null && (rod.isFishing || rod.isCasting || rod.isNibbling || rod.isReeling)),
+            ["active"] = barActive || (rod != null && (rod.isFishing || rod.isCasting || rod.isNibbling || rod.isReeling || rod.isTimingCast || rod.castedButBobberStillInAir || rod.hit || rod.fishCaught)),
             ["casting"] = rod?.isCasting ?? false,
+            ["timing_cast"] = rod?.isTimingCast ?? false,
+            ["casted_in_air"] = rod?.castedButBobberStillInAir ?? false,
+            ["is_fishing"] = rod?.isFishing ?? false,
             ["nibbling"] = rod?.isNibbling ?? false,
+            ["hit"] = rod?.hit ?? false,
+            ["fish_caught"] = rod?.fishCaught ?? false,
+            ["showing_treasure"] = rod?.showingTreasure ?? false,
             ["reeling"] = barActive || (rod?.isReeling ?? false),
+            ["bobber_tile_x"] = rod != null ? (int)(rod.bobber.X / 64f) : -1,
+            ["bobber_tile_y"] = rod != null ? (int)(rod.bobber.Y / 64f) : -1,
         };
 
         if (Game1.activeClickableMenu is BobberBar bar)
@@ -538,9 +550,14 @@ public sealed class StateExtractor
         bool worldReady = Context.IsWorldReady;
         bool isSaving = Game1.game1?.IsSaving ?? false;
         bool newDay = Game1.newDay;
-        bool syncActive = Game1.newDaySync != null && Game1.newDaySync.hasStarted() && !Game1.newDaySync.hasFinished();
         bool fadeToBlack = Game1.fadeToBlack;
         bool inSaveMenu = Game1.activeClickableMenu is SaveGameMenu;
+        // Guard newDaySync.hasStarted(): it calls NetSynchronizer.processMessages() which blocks ~16.7ms during daytime!
+        var nds = Game1.newDaySync;
+        bool syncActive = (newDay || isSaving || inSaveMenu)
+            && nds != null
+            && nds.hasStarted()
+            && !nds.hasFinished();
         string saveStage = !worldReady ? "title"
             : (isSaving || inSaveMenu) ? "saving"
             : syncActive ? "day_sync"
@@ -564,6 +581,8 @@ public sealed class StateExtractor
             ["admin_locked"] = _adminLockedProvider?.Invoke() ?? false,
             ["event_seq"] = _eventSeqProvider?.Invoke() ?? 0,
             ["pending_steps"] = _runMode.PendingSteps,
+            ["mailbox_count"] = Game1.mailbox?.Count ?? 0,
+            ["mailbox_next"] = Game1.mailbox?.Count > 0 ? Game1.mailbox[0] : null,
         };
     }
 
@@ -635,6 +654,35 @@ public sealed class StateExtractor
             info["level_up_profession_chooser"] = ReadField<bool>(lum, "isProfessionChooser");
             info["level_up_timer"] = ReadField<int>(lum, "timerBeforeStart");
         }
+        else if (menu is ShopMenu shop)
+        {
+            info["shop_id"] = shop.ShopId ?? "";
+            info["shop_currency"] = shop.currency;
+            var shopItems = new List<Dictionary<string, object?>>();
+            for (int i = 0; i < shop.forSale.Count; i++)
+            {
+                var sal = shop.forSale[i];
+                if (sal == null) continue;
+                int price = 0;
+                int stock = 0;
+                if (shop.itemPriceAndStock != null && shop.itemPriceAndStock.TryGetValue(sal, out var stInfo))
+                {
+                    price = stInfo.Price;
+                    stock = stInfo.Stock;
+                }
+                string itemId = sal is Item it ? (it.QualifiedItemId ?? it.ItemId) : sal.Name;
+                shopItems.Add(new Dictionary<string, object?>
+                {
+                    ["index"] = i,
+                    ["item_id"] = itemId,
+                    ["name"] = sal.Name ?? "",
+                    ["display_name"] = sal.DisplayName ?? "",
+                    ["price"] = price,
+                    ["stock"] = stock,
+                });
+            }
+            info["shop_items"] = shopItems;
+        }
         else if (menu is SaveGameMenu sgm)
         {
             info["save_complete_pause"] = ReadField<int>(sgm, "completePause");
@@ -668,6 +716,67 @@ public sealed class StateExtractor
             ["in_event"] = Game1.eventUp,
             ["event_id"] = Game1.CurrentEvent?.id,
             ["skippable"] = Game1.CurrentEvent?.skippable ?? false,
+        };
+    }
+
+    public Dictionary<string, object?> ExtractFullMap()
+    {
+        var loc = Game1.currentLocation;
+        if (loc == null || loc.Map == null || loc.Map.Layers.Count == 0)
+            return new Dictionary<string, object?> { ["available"] = false, ["reason"] = "no_location" };
+        // Keep procedural/unknown mine floors local-only.
+        string typeName = loc.GetType().Name;
+        if (typeName is "MineShaft" or "VolcanoDungeon")
+            return new Dictionary<string, object?> { ["available"] = false, ["reason"] = "procedural_floor" };
+        int mapW = loc.Map.Layers[0].LayerWidth;
+        int mapH = loc.Map.Layers[0].LayerHeight;
+        if (mapW <= 0 || mapH <= 0 || mapW * mapH > 40000)
+            return new Dictionary<string, object?> { ["available"] = false, ["reason"] = "map_too_large" };
+        var bits = new char[mapW * mapH];
+        for (int y = 0; y < mapH; y++)
+        {
+            int rowOff = y * mapW;
+            for (int x = 0; x < mapW; x++)
+            {
+                bool passable = !loc.IsTileBlockedBy(
+                    new Vector2(x, y),
+                    CollisionMask.All,
+                    CollisionMask.Characters | CollisionMask.Farmers
+                );
+                bits[rowOff + x] = passable ? '1' : '0';
+            }
+        }
+        var warps = new List<Dictionary<string, object?>>();
+        foreach (var wp in loc.warps)
+        {
+            warps.Add(new Dictionary<string, object?>
+            {
+                ["x"] = wp.X,
+                ["y"] = wp.Y,
+                ["target_name"] = wp.TargetName,
+                ["target_x"] = wp.TargetX,
+                ["target_y"] = wp.TargetY,
+            });
+        }
+        var doors = new List<Dictionary<string, object?>>();
+        foreach (var dp in loc.doors.Pairs)
+        {
+            doors.Add(new Dictionary<string, object?>
+            {
+                ["x"] = dp.Key.X,
+                ["y"] = dp.Key.Y,
+                ["target"] = dp.Value,
+            });
+        }
+        return new Dictionary<string, object?>
+        {
+            ["available"] = true,
+            ["name"] = loc.NameOrUniqueName,
+            ["width"] = mapW,
+            ["height"] = mapH,
+            ["passable_bits"] = new string(bits),
+            ["warps"] = warps,
+            ["doors"] = doors,
         };
     }
 

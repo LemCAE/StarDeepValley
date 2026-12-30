@@ -135,6 +135,7 @@ class MapState(BaseModel):
     passable_grid: list[list[int]] = Field(default_factory=list)  # 1=walkable, 0=blocked
     diggable_grid: list[list[int]] = Field(default_factory=list)  # 1=diggable soil, 0=not diggable
     refill_tiles: list[tuple[int, int]] = Field(default_factory=list)
+    fishable_tiles: list[tuple[int, int]] = Field(default_factory=list)
     interactables: list[InteractableObject] = Field(default_factory=list)
     doors: list[dict[str, Any]] = Field(default_factory=list)
     warps: list[dict[str, Any]] = Field(default_factory=list)
@@ -221,8 +222,16 @@ class FishingState(BaseModel):
 
     active: bool = False
     casting: bool = False
+    timing_cast: bool = False
+    casted_in_air: bool = False
+    is_fishing: bool = False
     nibbling: bool = False
+    hit: bool = False
+    fish_caught: bool = False
+    showing_treasure: bool = False
     reeling: bool = False
+    bobber_tile_x: int = -1
+    bobber_tile_y: int = -1
     bobber_pos: float = 0.0          # fish vertical position [0..568]
     bobber_bar_pos: float = 0.0      # top of green bar [0..568 - bar_height]
     bobber_bar_height: int = 96
@@ -283,6 +292,8 @@ class MenuState(BaseModel):
     question_finish_pause_timer: int = 0
     choices: list[str] = Field(default_factory=list)
     choice_keys: list[str] = Field(default_factory=list)
+    shop_id: str = ""
+    shop_currency: int = 0
     shop_items: list[dict[str, Any]] = Field(default_factory=list)
     shipping_intro_done: bool = False
     shipping_intro_timer: int = 0

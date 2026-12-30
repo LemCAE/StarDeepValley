@@ -110,6 +110,12 @@ public sealed class ModEntry : Mod
                 },
             },
             "get_state" => HandleGetState(req),
+            "get_full_map" => new ProtocolResponse
+            {
+                RequestId = req.RequestId,
+                Ok = true,
+                Payload = _stateExtractor.ExtractFullMap(),
+            },
             "submit_action" => new ProtocolResponse
             {
                 RequestId = req.RequestId,
@@ -119,6 +125,7 @@ public sealed class ModEntry : Mod
             "pause" => HandlePause(req),
             "resume" => HandleResume(req),
             "step" => HandleStep(req),
+            "step_until_event" => HandleStepUntilEvent(req),
             "set_mode" => HandleSetMode(req),
             "reset" => HandleAdminReset(req),
             "admin" => HandleAdmin(req),
@@ -171,6 +178,86 @@ public sealed class ModEntry : Mod
             Ok = true,
             Payload = new Dictionary<string, object?> { ["queued_ticks"] = n, ["metrics"] = _runMode.GetMetrics() },
         };
+    }
+
+    private ProtocolResponse HandleStepUntilEvent(ProtocolRequest req)
+    {
+        var p = req.Payload;
+        int maxTicks = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("max_ticks", out var mtEl) && mtEl.TryGetInt32(out int mv) ? mv : 600;
+        int targetTime = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("target_time_of_day", out var ttEl) && ttEl.TryGetInt32(out int tv) ? tv : -1;
+        bool includeState = !(p.ValueKind == JsonValueKind.Object && p.TryGetProperty("include_state", out var isEl) && isEl.ValueKind == JsonValueKind.False);
+        string scope = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("scope", out var scEl) ? (scEl.GetString() ?? "farming") : "farming";
+        bool suppressDraw = !(p.ValueKind == JsonValueKind.Object && p.TryGetProperty("suppress_draw", out var sdEl) && sdEl.ValueKind == JsonValueKind.False);
+
+        var stopOn = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("stop_on", out var soEl) && soEl.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in soEl.EnumerateArray())
+            {
+                string? s = item.GetString();
+                if (!string.IsNullOrEmpty(s)) stopOn.Add(s);
+            }
+        }
+        string startLoc = Game1.player?.currentLocation?.NameOrUniqueName ?? "";
+        string startMenu = Game1.activeClickableMenu?.GetType().Name ?? "";
+        bool startEvent = Game1.eventUp;
+        var startPos = Game1.player?.Position ?? Microsoft.Xna.Framework.Vector2.Zero;
+        int stalledTicks = 0;
+
+        string? CheckStop()
+        {
+            var who = Game1.player;
+            if (who == null) return "no_player";
+            string curLoc = who.currentLocation?.NameOrUniqueName ?? "";
+            string curMenu = Game1.activeClickableMenu?.GetType().Name ?? "";
+            if (stopOn.Contains("location_changed") && curLoc != startLoc) return "location_changed";
+            if (stopOn.Contains("fade_to_black") && Game1.globalFade) return "fade_to_black";
+            if (stopOn.Contains("event_up") && Game1.eventUp && !startEvent) return "event_up";
+            if (stopOn.Contains("menu_changed") && curMenu != startMenu) return $"menu_changed:{curMenu}";
+            if (stopOn.Contains("menu_open") && Game1.activeClickableMenu != null) return $"menu_open:{curMenu}";
+            if (targetTime >= 0 && Game1.timeOfDay >= targetTime) return "target_time_reached";
+            if (stopOn.Contains("player_idle") && !who.UsingTool && who.CanMove) return "player_idle";
+            if (stopOn.Contains("day_changed") && Game1.stats != null && (int)Game1.stats.DaysPlayed > 0)
+            {
+                // checked by caller via days_played
+            }
+            if (who.CurrentTool is StardewValley.Tools.FishingRod rod)
+            {
+                bool reeling = Game1.activeClickableMenu is StardewValley.Menus.BobberBar;
+                if (stopOn.Contains("fishing_reeling") && reeling)
+                    return "fishing_reeling";
+                if (stopOn.Contains("fishing_bite") && (rod.isNibbling || rod.hit || reeling))
+                    return reeling ? "fishing_reeling" : (rod.hit ? "fishing_hit" : "fishing_bite");
+                if (stopOn.Contains("fishing_caught") && rod.fishCaught) return "fishing_caught";
+                if (stopOn.Contains("fishing_inactive") && !rod.isFishing && !rod.isCasting && !rod.isTimingCast && !rod.castedButBobberStillInAir && !rod.hit && !rod.fishCaught && !reeling)
+                    return "fishing_inactive";
+                if (stopOn.Contains("fishing_landed") && rod.isFishing && !rod.castedButBobberStillInAir)
+                    return "fishing_landed";
+            }
+            else if (stopOn.Contains("fishing_inactive"))
+            {
+                return "fishing_inactive";
+            }
+            if (stopOn.Contains("stalled"))
+            {
+                float d = (who.Position - startPos).Length();
+                if (d < 0.5f) stalledTicks++;
+                else { stalledTicks = 0; startPos = who.Position; }
+                if (stalledTicks >= 8) return "stalled";
+            }
+            return null;
+        }
+
+        var stepRes = _runMode.StepUntilEvent(
+            maxTicks,
+            CheckStop,
+            beforeEachTick: () => _actionExecutor.TickInputs(),
+            suppressDraw: suppressDraw
+        );
+        if (includeState)
+            stepRes["state"] = _stateExtractor.Extract(scope);
+        stepRes["metrics"] = _runMode.GetMetrics();
+        return new ProtocolResponse { RequestId = req.RequestId, Ok = true, Payload = stepRes };
     }
 
     private ProtocolResponse HandleSetMode(ProtocolRequest req)

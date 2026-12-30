@@ -29,6 +29,7 @@ public sealed class RunModeController
     private long _logicTicksTotal = 0;
     private long _drawnFramesTotal = 0;
     private long _skippedFramesTotal = 0;
+    private TimeSpan _lastTotalGameTime = TimeSpan.Zero;
     private DateTime _metricsStartUtc = DateTime.UtcNow;
     private long _metricsStartTicks = 0;
 
@@ -115,6 +116,15 @@ public sealed class RunModeController
                     postfix: new HarmonyMethod(typeof(RunModeController), nameof(BobberBarUpdatePostfix))
                 );
             }
+            var rodTick = AccessTools.Method(typeof(StardewValley.Tools.FishingRod), "tickUpdate", new[] { typeof(GameTime), typeof(Farmer) });
+            if (rodTick != null)
+            {
+                _harmony.Patch(
+                    rodTick,
+                    prefix: new HarmonyMethod(typeof(RunModeController), nameof(RodTickPrefix)),
+                    postfix: new HarmonyMethod(typeof(RunModeController), nameof(RodTickPostfix))
+                );
+            }
             var keysDown = AccessTools.Method(
                 typeof(Game1),
                 nameof(Game1.isOneOfTheseKeysDown),
@@ -123,6 +133,15 @@ public sealed class RunModeController
             if (keysDown != null)
             {
                 _harmony.Patch(keysDown, postfix: new HarmonyMethod(typeof(RunModeController), nameof(IsOneOfTheseKeysDownPostfix)));
+            }
+            var keysUp = AccessTools.Method(
+                typeof(Game1),
+                nameof(Game1.areAllOfTheseKeysUp),
+                new[] { typeof(Microsoft.Xna.Framework.Input.KeyboardState), typeof(InputButton[]) }
+            );
+            if (keysUp != null)
+            {
+                _harmony.Patch(keysUp, postfix: new HarmonyMethod(typeof(RunModeController), nameof(AreAllOfTheseKeysUpPostfix)));
             }
 
             if (drawMethod != null)
@@ -286,6 +305,7 @@ public sealed class RunModeController
         if (ctrl == null || ctrl._inSubStep)
             return true;
 
+        ctrl._lastTotalGameTime = gameTime.TotalGameTime;
         ctrl.EnforceBackgroundRunning();
 
         if (!Context.IsWorldReady)
@@ -313,6 +333,134 @@ public sealed class RunModeController
             gameTime = new GameTime(gameTime.TotalGameTime, FixedStep);
         }
         return true;
+    }
+
+    /// <summary>
+    /// Execute up to maxTicks strictly fixed (1/60s) logic ticks inside C# while paused,
+    /// stopping immediately when any safety/event predicate fires. Never used across SaveGameMenu.
+    /// </summary>
+    public Dictionary<string, object?> StepUntilEvent(
+        int maxTicks,
+        Func<string?> stopCheck,
+        Action? beforeEachTick = null,
+        Action? afterEachTick = null,
+        bool suppressDraw = true)
+    {
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        int clamped = Math.Clamp(maxTicks, 1, 6000);
+        int ran = 0;
+        string stopReason = "max_ticks";
+        var game = Game1.game1;
+        var del = _updateDelegate;
+        if (!_paused || del == null || game == null || !Context.IsWorldReady)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["ok"] = false,
+                ["stop_reason"] = "unavailable",
+                ["ticks_elapsed"] = 0,
+                ["wall_ms"] = 0.0,
+            };
+        }
+        // Check initial condition before advancing a single tick.
+        string? initReason = stopCheck();
+        if (initReason != null)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["ok"] = true,
+                ["stop_reason"] = initReason,
+                ["ticks_elapsed"] = 0,
+                ["wall_ms"] = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+            };
+        }
+        // Safety rail: never fast-step across SaveGameMenu / active save / active newDay (avoid newDaySync.hasStarted() which blocks 16.7ms!).
+        if (Game1.activeClickableMenu is StardewValley.Menus.SaveGameMenu
+            || game.IsSaving
+            || Game1.newDay)
+        {
+            return new Dictionary<string, object?>
+            {
+                ["ok"] = true,
+                ["stop_reason"] = "save_or_day_sync_active",
+                ["ticks_elapsed"] = 0,
+                ["wall_ms"] = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+            };
+        }
+
+        _inSubStep = true;
+        double beforeMs = 0, delMs = 0, checkMs = 0, tailMs = 0, loopMs = 0, supMs = 0;
+        try
+        {
+            var total = _lastTotalGameTime;
+            var tsw = new System.Diagnostics.Stopwatch();
+            var lsw = System.Diagnostics.Stopwatch.StartNew();
+            for (int i = 0; i < clamped; i++)
+            {
+                tsw.Restart();
+                beforeEachTick?.Invoke();
+                beforeMs += tsw.Elapsed.TotalMilliseconds;
+                total += FixedStep;
+                var subGameTime = new GameTime(total, FixedStep);
+                tsw.Restart();
+                del(game, subGameTime);
+                delMs += tsw.Elapsed.TotalMilliseconds;
+                afterEachTick?.Invoke();
+                OnLogicTick();
+                ran++;
+                _lastTotalGameTime = total;
+
+                tsw.Restart();
+                string? reason = stopCheck();
+                checkMs += tsw.Elapsed.TotalMilliseconds;
+                if (reason != null)
+                {
+                    stopReason = reason;
+                    break;
+                }
+                tsw.Restart();
+                bool saveActive = Game1.activeClickableMenu is StardewValley.Menus.SaveGameMenu
+                    || game.IsSaving
+                    || Game1.newDay;
+                tailMs += tsw.Elapsed.TotalMilliseconds;
+                if (saveActive)
+                {
+                    stopReason = "save_or_day_sync_active";
+                    break;
+                }
+            }
+            loopMs = lsw.Elapsed.TotalMilliseconds;
+            tsw.Restart();
+            if (suppressDraw && GameRunner.instance != null && Game1.activeClickableMenu == null)
+            {
+                GameRunner.instance.SuppressDraw();
+                Interlocked.Increment(ref _skippedFramesTotal);
+            }
+            supMs = tsw.Elapsed.TotalMilliseconds;
+        }
+        catch (Exception ex)
+        {
+            _monitor.Log($"StepUntilEvent error at tick {ran}: {ex.Message}", LogLevel.Warn);
+            stopReason = $"error:{ex.GetType().Name}";
+        }
+        finally
+        {
+            _inSubStep = false;
+        }
+        sw.Stop();
+        return new Dictionary<string, object?>
+        {
+            ["ok"] = true,
+            ["stop_reason"] = stopReason,
+            ["ticks_elapsed"] = ran,
+            ["wall_ms"] = Math.Round(sw.Elapsed.TotalMilliseconds, 2),
+            ["before_ms"] = Math.Round(beforeMs, 2),
+            ["del_ms"] = Math.Round(delMs, 2),
+            ["check_ms"] = Math.Round(checkMs, 2),
+            ["tail_ms"] = Math.Round(tailMs, 2),
+            ["loop_ms"] = Math.Round(loopMs, 2),
+            ["sup_ms"] = Math.Round(supMs, 2),
+        };
     }
 
     private static void UpdatePostfix(Game1 __instance, GameTime gameTime)
@@ -389,10 +537,22 @@ public sealed class RunModeController
 
     private static ActionExecutor? _actionExecutor;
     private static bool _insideBobberBarUpdate = false;
+    private static bool _insideRodTick = false;
     private static Microsoft.Xna.Framework.Input.MouseState _savedOldMouse;
     private static bool _savedMouseValid = false;
 
     public void SetActionExecutor(ActionExecutor executor) => _actionExecutor = executor;
+
+    private static void RodTickPrefix()
+    {
+        if (_actionExecutor != null && _actionExecutor.IsHoldingCast)
+            _insideRodTick = true;
+    }
+
+    private static void RodTickPostfix()
+    {
+        _insideRodTick = false;
+    }
 
     private static void BobberBarUpdatePrefix(StardewValley.Menus.BobberBar __instance)
     {
@@ -424,6 +584,18 @@ public sealed class RunModeController
         if (_insideBobberBarUpdate && _actionExecutor != null && _actionExecutor.IsVirtualReelActive)
         {
             __result = _actionExecutor.IsHoldingReel;
+        }
+        else if (_insideRodTick && _actionExecutor != null && _actionExecutor.IsHoldingCast)
+        {
+            __result = true;
+        }
+    }
+
+    private static void AreAllOfTheseKeysUpPostfix(ref bool __result)
+    {
+        if (_insideRodTick && _actionExecutor != null && _actionExecutor.IsHoldingCast)
+        {
+            __result = false;
         }
     }
 

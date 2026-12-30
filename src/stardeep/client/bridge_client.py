@@ -169,6 +169,12 @@ class StarDeepBridgeClient:
             raise BridgeError(resp.error_code or "STATE_ERROR", resp.error_message or "")
         return GameState.model_validate(resp.payload).project(scope)
 
+    def get_full_map(self) -> dict[str, Any]:
+        resp = self.request(ProtocolRequest(type=MessageType.GET_FULL_MAP))
+        if not resp.ok:
+            raise BridgeError(resp.error_code or "MAP_ERROR", resp.error_message or "")
+        return resp.payload
+
     def submit_action(self, action: AgentAction) -> ActionResult:
         resp = self.request(
             ProtocolRequest(type=MessageType.SUBMIT_ACTION, payload=action.model_dump(mode="json"))
@@ -206,6 +212,32 @@ class StarDeepBridgeClient:
         if not resp.ok:
             raise BridgeError(resp.error_code or "STEP_ERROR", resp.error_message or "")
         return resp.payload
+
+    def step_until_event(
+        self,
+        *,
+        max_ticks: int = 600,
+        stop_on: list[str] | None = None,
+        target_time_of_day: int = -1,
+        scope: ObservationScope = ObservationScope.FARMING,
+        include_state: bool = True,
+        suppress_draw: bool = True,
+    ) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "max_ticks": int(max_ticks),
+            "stop_on": list(stop_on or []),
+            "target_time_of_day": int(target_time_of_day),
+            "scope": scope.value,
+            "include_state": bool(include_state),
+            "suppress_draw": bool(suppress_draw),
+        }
+        resp = self.request(ProtocolRequest(type=MessageType.STEP_UNTIL_EVENT, payload=payload))
+        if not resp.ok:
+            raise BridgeError(resp.error_code or "STEP_EVENT_ERROR", resp.error_message or "")
+        out = dict(resp.payload)
+        if include_state and out.get("state") is not None:
+            out["state"] = GameState.model_validate(out["state"]).project(scope)
+        return out
 
     def set_mode(self, mode: RunMode, speed_multiplier: int = 1, skip_draw_every_n: int = 0) -> dict[str, Any]:
         resp = self.request(

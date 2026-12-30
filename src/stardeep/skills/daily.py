@@ -312,9 +312,11 @@ def _bed_approach_step(
         dx = target_px - state.player.x
         dy = target_py - state.player.y
         if abs(dx) > 4:
-            return (1 if dx > 0 else 3), 1
+            ticks = min(6, max(1, int(abs(dx) / 5.28))) if abs(dx) > 16 else 1
+            return (1 if dx > 0 else 3), ticks
         if abs(dy) > 4:
-            return (2 if dy > 0 else 0), 1
+            ticks = min(6, max(1, int(abs(dy) / 5.28))) if abs(dy) > 16 else 1
+            return (2 if dy > 0 else 0), ticks
         return None
     return bfs_next_dir(state, {(bx, by)} | bed_tiles, allow_goal_blocked=True)
 

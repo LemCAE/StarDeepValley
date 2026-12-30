@@ -25,7 +25,10 @@ public sealed class ActionExecutor
 
     private bool _holdingReel = false;
     private bool _virtualReelActive = false;
+    private bool _holdingCast = false;
+    private int _castPulseTicks = 0;
     private int _moveDir = -1; // -1=none, 0=up, 1=right, 2=down, 3=left
+    private readonly List<int> _moveDirs = new(2);
     private int _actionTicksRemaining = 0;
 
     public void SetHoldReel(bool hold)
@@ -42,10 +45,13 @@ public sealed class ActionExecutor
 
     public bool IsHoldingReel => _holdingReel;
     public bool IsVirtualReelActive => _virtualReelActive;
+    public bool IsHoldingCast => _holdingCast || _castPulseTicks > 0;
 
     public void TickInputs()
     {
         if (Game1.player == null) return;
+        if (_castPulseTicks > 0)
+            _castPulseTicks--;
 
         // Maintain held fishing button state inside BobberBar via legal flag
         if (Game1.activeClickableMenu is BobberBar bar)
@@ -57,18 +63,37 @@ public sealed class ActionExecutor
         if (_actionTicksRemaining > 0)
         {
             _actionTicksRemaining--;
-            if (_moveDir >= 0 && Game1.player.CanMove)
+            if ((_moveDirs.Count > 0 || _moveDir >= 0) && Game1.player.CanMove)
             {
                 Game1.player.Halt();
-                Game1.player.facingDirection.Value = _moveDir;
-                if (!Game1.player.movementDirections.Contains(_moveDir))
-                    Game1.player.movementDirections.Add(_moveDir);
-                switch (_moveDir)
+                if (_moveDirs.Count > 0)
                 {
-                    case 0: Game1.player.SetMovingUp(true); break;
-                    case 1: Game1.player.SetMovingRight(true); break;
-                    case 2: Game1.player.SetMovingDown(true); break;
-                    case 3: Game1.player.SetMovingLeft(true); break;
+                    Game1.player.facingDirection.Value = _moveDirs[0];
+                    foreach (int d in _moveDirs)
+                    {
+                        if (!Game1.player.movementDirections.Contains(d))
+                            Game1.player.movementDirections.Add(d);
+                        switch (d)
+                        {
+                            case 0: Game1.player.SetMovingUp(true); break;
+                            case 1: Game1.player.SetMovingRight(true); break;
+                            case 2: Game1.player.SetMovingDown(true); break;
+                            case 3: Game1.player.SetMovingLeft(true); break;
+                        }
+                    }
+                }
+                else
+                {
+                    Game1.player.facingDirection.Value = _moveDir;
+                    if (!Game1.player.movementDirections.Contains(_moveDir))
+                        Game1.player.movementDirections.Add(_moveDir);
+                    switch (_moveDir)
+                    {
+                        case 0: Game1.player.SetMovingUp(true); break;
+                        case 1: Game1.player.SetMovingRight(true); break;
+                        case 2: Game1.player.SetMovingDown(true); break;
+                        case 3: Game1.player.SetMovingLeft(true); break;
+                    }
                 }
                 // Advance legal walking movement for this tick (respects collisions via MovePosition)
                 Game1.player.MovePosition(Game1.currentGameTime, Game1.viewport, Game1.currentLocation);
@@ -76,6 +101,7 @@ public sealed class ActionExecutor
             if (_actionTicksRemaining == 0)
             {
                 _moveDir = -1;
+                _moveDirs.Clear();
                 Game1.player.Halt();
             }
         }
@@ -107,11 +133,31 @@ public sealed class ActionExecutor
 
             case "stop":
                 _moveDir = -1;
+                _moveDirs.Clear();
                 _actionTicksRemaining = 0;
                 Game1.player.Halt();
                 return Result(actionId, true, level, actionType, 1, null, "stopped");
 
             case "move":
+                _moveDirs.Clear();
+                if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("directions", out var dsEl) && dsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in dsEl.EnumerateArray())
+                    {
+                        if (el.TryGetInt32(out int dv))
+                        {
+                            int cd = Math.Clamp(dv, 0, 3);
+                            if (!_moveDirs.Contains(cd) && _moveDirs.Count < 2)
+                                _moveDirs.Add(cd);
+                        }
+                    }
+                    // Reject opposite axes (e.g. up+down) silently by keeping first direction only.
+                    if (_moveDirs.Count == 2 && Math.Abs(_moveDirs[0] - _moveDirs[1]) == 2)
+                        _moveDirs.RemoveAt(1);
+                    _moveDir = _moveDirs.Count > 0 ? _moveDirs[0] : Game1.player.FacingDirection;
+                    _actionTicksRemaining = repeatTicks;
+                    return Result(actionId, true, level, actionType, repeatTicks, null, $"moving dirs=[{string.Join(",", _moveDirs)}]");
+                }
                 int dir = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("direction", out var dEl) ? dEl.GetInt32() : Game1.player.FacingDirection;
                 _moveDir = Math.Clamp(dir, 0, 3);
                 _actionTicksRemaining = repeatTicks;
@@ -146,6 +192,21 @@ public sealed class ActionExecutor
             }
 
             case "use_tool":
+                if (Game1.player.CurrentTool is FishingRod activeRod && (activeRod.isFishing || activeRod.isNibbling || activeRod.fishCaught || activeRod.showingTreasure))
+                {
+                    var who = Game1.player;
+                    if (activeRod.fishCaught && !activeRod.showingTreasure && !Game1.isFestival())
+                    {
+                        bool hadTreasure = activeRod.treasureCaught;
+                        int nCaught = activeRod.numberOfFishCaught;
+                        string qid = activeRod.whichFish?.QualifiedItemId ?? "";
+                        activeRod.doneHoldingFish(who, false);
+                        return Result(actionId, true, level, actionType, repeatTicks, null,
+                            $"fishing_rod doneHoldingFish qid={qid} n={nCaught} treasure={hadTreasure} caught_after={activeRod.fishCaught} menu={Game1.activeClickableMenu?.GetType().Name}");
+                    }
+                    activeRod.DoFunction(who.currentLocation, (int)who.GetToolLocation().X, (int)who.GetToolLocation().Y, 1, who);
+                    return Result(actionId, true, level, actionType, repeatTicks, null, $"fishing_rod hook/action hit={activeRod.hit} caught={activeRod.fishCaught}");
+                }
                 if (!Game1.player.CanMove)
                     return Result(actionId, false, level, actionType, 0, "CANNOT_ACT", "Player cannot act right now.");
                 Game1.pressUseToolButton();
@@ -154,6 +215,90 @@ public sealed class ActionExecutor
             case "interact":
                 Game1.pressActionButton(Game1.GetKeyboardState(), Game1.input.GetMouseState(), Game1.input.GetGamePadState());
                 return Result(actionId, true, level, actionType, 1, null, "interact invoked");
+
+            case "interact_facing":
+            {
+                var who = Game1.player;
+                if (!who.CanMove || Game1.activeClickableMenu != null || Game1.eventUp)
+                    return Result(actionId, false, level, actionType, 0, "CANNOT_INTERACT", "Player cannot interact right now.");
+                var tile = who.Tile + Utility.getTranslatedVector2(Microsoft.Xna.Framework.Vector2.Zero, who.FacingDirection, 1);
+                var locTile = new xTile.Dimensions.Location((int)tile.X, (int)tile.Y);
+                bool okAct = who.currentLocation.checkAction(locTile, Game1.viewport, who);
+                if (!okAct)
+                    okAct = who.currentLocation.checkAction(new xTile.Dimensions.Location((int)who.Tile.X, (int)who.Tile.Y), Game1.viewport, who);
+                return Result(actionId, okAct, level, actionType, 1, okAct ? null : "NO_ACTION", $"checkAction ({locTile.X},{locTile.Y}) => {okAct}");
+            }
+
+            case "release_tool":
+            {
+                _holdingCast = false;
+                var who = Game1.player;
+                if (who.CurrentTool == null)
+                    return Result(actionId, false, level, actionType, 0, "NO_TOOL", "No tool equipped.");
+                if (who.CurrentTool is FishingRod r && r.isTimingCast)
+                {
+                    // Let FishingRod.tickUpdate detect button release via areAllOfTheseKeysUp and call startCasting() natively.
+                    return Result(actionId, true, level, actionType, 1, null, $"fishing rod release signaled power={r.castingPower:F2}");
+                }
+                who.EndUsingTool();
+                return Result(actionId, true, level, actionType, 1, null, "tool released");
+            }
+
+            case "skip_event":
+            {
+                if (!Game1.eventUp || Game1.CurrentEvent == null)
+                    return Result(actionId, false, level, actionType, 0, "NO_EVENT", "No active event.");
+                if (!Game1.CurrentEvent.skippable)
+                    return Result(actionId, false, level, actionType, 0, "EVENT_NOT_SKIPPABLE", "Active event is not skippable.");
+                Game1.CurrentEvent.skipEvent();
+                return Result(actionId, true, level, actionType, 1, null, "event skipped");
+            }
+
+            case "shop_buy":
+            {
+                if (Game1.activeClickableMenu is not ShopMenu sm)
+                    return Result(actionId, false, level, actionType, 0, "NOT_IN_SHOP", "No active ShopMenu.");
+                if (sm.currency != 0)
+                    return Result(actionId, false, level, actionType, 0, "UNSUPPORTED_CURRENCY", "Only gold shops are supported.");
+                string wantId = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("item_id", out var idEl2) ? (idEl2.GetString() ?? "") : "";
+                int qty = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("quantity", out var qEl) && qEl.TryGetInt32(out int qv) ? qv : 1;
+                if (string.IsNullOrEmpty(wantId) || qty < 1 || qty > 99)
+                    return Result(actionId, false, level, actionType, 0, "INVALID_PURCHASE", "Provide valid item_id and quantity 1..99.");
+                ISalable? sal = sm.forSale.FirstOrDefault(s =>
+                    (s is Item it && (string.Equals(it.QualifiedItemId, wantId, StringComparison.OrdinalIgnoreCase)
+                        || string.Equals(it.ItemId, wantId, StringComparison.OrdinalIgnoreCase))));
+                if (sal == null || !sm.itemPriceAndStock.TryGetValue(sal, out var stockInfo))
+                    return Result(actionId, false, level, actionType, 0, "ITEM_NOT_FOR_SALE", $"Item '{wantId}' not found in shop.");
+                int unitPrice = stockInfo.Price;
+                int avail = stockInfo.Stock;
+                if (avail < qty)
+                    return Result(actionId, false, level, actionType, 0, "OUT_OF_STOCK", $"Requested {qty}, stock is {avail}.");
+                int totalCost = unitPrice * qty;
+                if (Game1.player.Money < totalCost)
+                    return Result(actionId, false, level, actionType, 0, "INSUFFICIENT_FUNDS", $"Need {totalCost}G, have {Game1.player.Money}G.");
+                if (sm.canPurchaseCheck != null && !sm.canPurchaseCheck(sm.forSale.IndexOf(sal)))
+                    return Result(actionId, false, level, actionType, 0, "CANNOT_PURCHASE", "Shop rejected purchase check.");
+                int moneyBefore = Game1.player.Money;
+                var purchased = sal.GetSalableInstance();
+                if (purchased is not Item boughtItem)
+                    return Result(actionId, false, level, actionType, 0, "NOT_AN_ITEM", "Salable is not an Item.");
+                boughtItem.Stack = qty;
+                if (!Game1.player.couldInventoryAcceptThisItem(boughtItem))
+                    return Result(actionId, false, level, actionType, 0, "INVENTORY_FULL", "Inventory cannot accept item.");
+                // Execute normal game purchase path: charge money, decrement stock, add to inventory.
+                ShopMenu.chargePlayer(Game1.player, sm.currency, totalCost);
+                if (stockInfo.Stock != int.MaxValue)
+                {
+                    stockInfo.Stock -= qty;
+                    sm.itemPriceAndStock[sal] = stockInfo;
+                    if (stockInfo.Stock <= 0)
+                        sm.forSale.Remove(sal);
+                }
+                Game1.player.addItemToInventoryBool(boughtItem);
+                sm.onPurchase?.Invoke(sal, Game1.player, qty, stockInfo);
+                int spent = moneyBefore - Game1.player.Money;
+                return Result(actionId, true, level, actionType, 1, null, $"bought {wantId} x{qty} for {spent}G");
+            }
 
             case "ship_held":
             {
@@ -200,10 +345,14 @@ public sealed class ActionExecutor
                 return HandleMenuCancel(actionId, level, actionType, p);
 
             case "cast_rod":
-                if (Game1.player.CurrentTool is FishingRod rod && !rod.isFishing && !rod.isCasting)
+                if (Game1.player.CurrentTool is FishingRod rod && !rod.isFishing && !rod.isCasting && !rod.isTimingCast)
                 {
-                    Game1.pressUseToolButton();
-                    return Result(actionId, true, level, actionType, repeatTicks, null, "casting fishing rod");
+                    var who = Game1.player;
+                    int tx = (int)who.GetToolLocation().X;
+                    int ty = (int)who.GetToolLocation().Y;
+                    _holdingCast = true;
+                    bool started = rod.beginUsing(who.currentLocation, tx, ty, who);
+                    return Result(actionId, !started || rod.isTimingCast || rod.isCasting || who.UsingTool, level, actionType, repeatTicks, null, $"casting fishing rod timing={rod.isTimingCast} power={rod.castingPower:F2}");
                 }
                 return Result(actionId, false, level, actionType, 0, "NO_FISHING_ROD", "Fishing rod is not equipped or already active.");
 
