@@ -74,13 +74,17 @@ def _collect_dataset(
                 # Fresh caches — teacher and shallow solver never share state cache.
                 teacher = ExactDPSolver(sc, alpha)
                 q_star_map = teacher.q_all(s, teacher_depth)
-                shallow = ExactDPSolver(sc, alpha)
-                q4_map = shallow.q_all(s, 4)
+                shallow4 = ExactDPSolver(sc, alpha)
+                q4_map = shallow4.q_all(s, 4)
+                shallow2 = ExactDPSolver(sc, alpha)
+                q2_map = shallow2.q_all(s, 2)
                 feat, acts = encode_state_and_candidates(sc, s, alpha, q4_map)
+                feat_q2, _ = encode_state_and_candidates(sc, s, alpha, q2_map)
                 q_star = np.array([q_star_map[a] for a in acts], dtype=np.float32)
                 q4 = np.array([q4_map[a] for a in acts], dtype=np.float32)
+                q2 = np.array([q2_map[a] for a in acts], dtype=np.float32)
                 best_idx = int(np.argmax(q_star))
-                sc_samples.append((feat, q_star, q4, best_idx))
+                sc_samples.append((feat, feat_q2, q_star, q4, q2, best_idx))
                 if rng.random() < mix_explore_prob and len(acts) > 1:
                     chosen = acts[int(rng.integers(0, len(acts)))]
                 else:
@@ -89,8 +93,8 @@ def _collect_dataset(
             if sc_samples:
                 # Equal weight per root scenario × alpha regardless of trajectory length.
                 w = 1.0 / len(sc_samples)
-                for feat, q_star, q4, best_idx in sc_samples:
-                    samples.append((feat, q_star, q4, best_idx, w))
+                for feat, feat_q2, q_star, q4, q2, best_idx in sc_samples:
+                    samples.append((feat, feat_q2, q_star, q4, q2, best_idx, w))
     return samples
 
 
@@ -117,11 +121,14 @@ def _train_model(
         batch_loss = torch.tensor(0.0)
         batch_n = 0
         for i in idxs:
-            feat, q_star, q4, best_idx, w = train_data[int(i)]
-            x = torch.from_numpy(feat)
+            feat, feat_q2, q_star, q4, q2, best_idx, w = train_data[int(i)]
+            x = torch.from_numpy(feat_q2 if mode == "res_q2" else feat)
             pred = model(x)
             if mode == "res_q4":
                 target = torch.from_numpy((q_star - q4) / SCALE)
+                loss = huber(pred, target) * float(w)
+            elif mode == "res_q2":
+                target = torch.from_numpy((q_star - q2) / SCALE)
                 loss = huber(pred, target) * float(w)
             elif mode == "direct_q":
                 target = torch.from_numpy(q_star / SCALE)
@@ -162,22 +169,23 @@ def _make_policy(kind: str, model: SetResidualNet | None = None, time_limit_ms: 
         if kind == "id_10ms":
             a, _, to, _, _ = iterative_deepening_action(sc, s, alpha, time_limit_ms=time_limit_ms, max_depth=8)
             return a, to
-        if kind in ("res_q4", "direct_q", "bc"):
+        if kind in ("res_q4", "res_q2", "direct_q", "bc"):
             assert model is not None
             t0 = time.perf_counter()
-            q4_map = None
-            if kind == "res_q4":
+            q_base_map = None
+            if kind in ("res_q4", "res_q2"):
+                base_d = 4 if kind == "res_q4" else 2
                 solver = ExactDPSolver(sc, alpha)
                 try:
-                    q4_map = solver.q_all(s, 4, deadline=t0 + time_limit_ms / 1000.0)
+                    q_base_map = solver.q_all(s, base_d, deadline=t0 + time_limit_ms / 1000.0)
                 except TimeoutError:
                     return greedy_action(sc, s, alpha), True
-            feat, acts = encode_state_and_candidates(sc, s, alpha, q4_map)
+            feat, acts = encode_state_and_candidates(sc, s, alpha, q_base_map)
             with torch.no_grad():
                 scores = model(torch.from_numpy(feat)).numpy()
-            if kind == "res_q4":
-                q4_arr = np.array([q4_map[a] for a in acts], dtype=np.float32)
-                idx = int(np.argmax(q4_arr + scores * SCALE))
+            if kind in ("res_q4", "res_q2"):
+                qb_arr = np.array([q_base_map[a] for a in acts], dtype=np.float32)
+                idx = int(np.argmax(qb_arr + scores * SCALE))
             else:
                 idx = int(np.argmax(scores))
             to = (time.perf_counter() - t0) * 1000.0 > time_limit_ms
@@ -226,8 +234,8 @@ def main() -> None:
     train_data = _collect_dataset(train_sc, teacher_depth=8, exo_seed=1618021)
     print(f"[S18] collected {len(train_data)} state samples in {time.perf_counter() - t0:.1f}s", flush=True)
 
-    models: dict[str, dict[int, SetResidualNet]] = {"res_q4": {}, "direct_q": {}, "bc": {}}
-    for mode in ("res_q4", "direct_q", "bc"):
+    models: dict[str, dict[int, SetResidualNet]] = {"res_q4": {}, "res_q2": {}, "direct_q": {}, "bc": {}}
+    for mode in ("res_q4", "res_q2", "direct_q", "bc"):
         for sd in seeds:
             tm = time.perf_counter()
             models[mode][sd] = _train_model(mode, train_data, seed=sd, epochs=args.epochs)
@@ -254,7 +262,7 @@ def main() -> None:
             per_root_scores[kind] = arr
             summary["methods"][kind] = {"mean": float(arr.mean()), "std": float(arr.std()), "timeouts": timeouts}
 
-        for mode in ("res_q4", "direct_q", "bc"):
+        for mode in ("res_q4", "res_q2", "direct_q", "bc"):
             seed_means = []
             seed_arrs = []
             seed_tos = 0
@@ -283,7 +291,7 @@ def main() -> None:
         best_non_ml = max(("greedy", "depth2", "depth4", "id_10ms"), key=lambda k: summary["methods"][k]["mean"])
         summary["best_non_ml"] = best_non_ml
         summary["paired_vs_best_non_ml"] = {}
-        for mode in ("res_q4", "direct_q", "bc"):
+        for mode in ("res_q4", "res_q2", "direct_q", "bc"):
             mean_d, lo, hi = _paired_bootstrap_ci(per_root_scores[mode] - per_root_scores[best_non_ml])
             summary["paired_vs_best_non_ml"][mode] = {"mean_diff": mean_d, "ci95": [lo, hi]}
         return summary
@@ -303,9 +311,10 @@ def main() -> None:
     for k, cell in report["cells"].items():
         print(f"[S18 {k}] best_non_ml={cell['best_non_ml']}({cell['methods'][cell['best_non_ml']]['mean']:.2f}) "
               f"res_q4={cell['methods']['res_q4']['mean']:.2f} "
+              f"res_q2={cell['methods']['res_q2']['mean']:.2f} "
               f"direct_q={cell['methods']['direct_q']['mean']:.2f} "
               f"bc={cell['methods']['bc']['mean']:.2f} "
-              f"diff(res_q4)={cell['paired_vs_best_non_ml']['res_q4']}", flush=True)
+              f"diff(res_q2)={cell['paired_vs_best_non_ml']['res_q2']}", flush=True)
 
 
 if __name__ == "__main__":
