@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import deque
 from dataclasses import dataclass, field
+import heapq
 from typing import Any
 
 from stardeep.protocol import AgentAction, GameState, ObservationScope
@@ -15,62 +16,154 @@ _DIRS = ((0, -1, 0), (1, 0, 1), (0, 1, 2), (-1, 0, 3))  # dx, dy, SDV facing
 
 @dataclass
 class NavMemory:
-    """Remembers edges that actually collided during this run (fixes D14c_1 porch/bin snags)."""
+    """Caches full static maps per non-procedural location and remembers empirical collisions."""
 
     blocked_edges: set[tuple[str, tuple[int, int], tuple[int, int]]] = field(default_factory=set)
     blocked_tiles: set[tuple[str, tuple[int, int]]] = field(default_factory=set)
+    tile_penalties: dict[tuple[str, tuple[int, int]], float] = field(default_factory=dict)
+    full_maps: dict[str, dict[str, Any]] = field(default_factory=dict)
     max_return_minutes: int = 120  # conservative initial estimate before first return
 
     def mark_blocked_edge(self, location: str, src: tuple[int, int], dst: tuple[int, int]) -> None:
         self.blocked_edges.add((location, src, dst))
+        self.tile_penalties[(location, dst)] = self.tile_penalties.get((location, dst), 0.0) + 4.0
 
     def is_edge_blocked(self, location: str, src: tuple[int, int], dst: tuple[int, int]) -> bool:
         return (location, src, dst) in self.blocked_edges or (location, dst) in self.blocked_tiles
+
+    def ensure_full_map(self, client: Any, state: GameState) -> None:
+        loc = state.player.location
+        if not loc or loc in self.full_maps:
+            return
+        fn = getattr(client, "get_full_map", None)
+        if not callable(fn):
+            return
+        try:
+            data = fn()
+            if data and data.get("available") and data.get("passable_bits"):
+                self.full_maps[loc] = {
+                    "width": int(data["width"]),
+                    "height": int(data["height"]),
+                    "bits": str(data["passable_bits"]),
+                    "warps": list(data.get("warps") or []),
+                    "doors": list(data.get("doors") or []),
+                }
+        except Exception:
+            # Fall back to local observation window silently if endpoint unavailable (e.g. mocks).
+            pass
+
+    def is_passable(self, state: GameState, x: int, y: int) -> tuple[bool, bool]:
+        """Return (in_bounds, passable), preferring live local grid over cached full map."""
+        m = state.map
+        if m:
+            u, v = x - m.origin_x, y - m.origin_y
+            if 0 <= u < m.width and 0 <= v < m.height:
+                return True, bool(m.passable_grid[v][u])
+        fm = self.full_maps.get(state.player.location)
+        if fm:
+            w, h = fm["width"], fm["height"]
+            if 0 <= x < w and 0 <= y < h:
+                return True, fm["bits"][y * w + x] == "1"
+        return False, False
+
+    def clearance_penalty(self, state: GameState, x: int, y: int) -> float:
+        """Mild cost for hugging impassable tiles (pushes routes to center of roads & bridges)."""
+        pen = self.tile_penalties.get((state.player.location, (x, y)), 0.0)
+        cardinal_blocked = False
+        for dx, dy, _ in _DIRS:
+            in_b, ok = self.is_passable(state, x + dx, y + dy)
+            if in_b and not ok:
+                cardinal_blocked = True
+                break
+        if cardinal_blocked:
+            pen += 0.65
+        else:
+            for dx in (-1, 1):
+                for dy in (-1, 1):
+                    in_b, ok = self.is_passable(state, x + dx, y + dy)
+                    if in_b and not ok:
+                        pen += 0.25
+                        return pen
+        return pen
+
+    def pick_clear_sidestep(self, state: GameState, blocked_dir: int) -> int | None:
+        """Choose the best perpendicular (or retreat) direction that is actually passable."""
+        pos = (state.player.tile_x, state.player.tile_y)
+        loc = state.player.location
+        # Prefer orthogonal escapes over straight retreat so we actually clear the obstacle.
+        orth = [(blocked_dir + 1) % 4, (blocked_dir + 3) % 4]
+        retreat = (blocked_dir + 2) % 4
+        for group in (orth, [retreat]):
+            scored: list[tuple[float, int]] = []
+            for d in group:
+                ddx, ddy, _ = _DIRS[d]
+                nx, ny = pos[0] + ddx, pos[1] + ddy
+                in_b, ok = self.is_passable(state, nx, ny)
+                if in_b and ok and not self.is_edge_blocked(loc, pos, (nx, ny)):
+                    scored.append((self.clearance_penalty(state, nx, ny), d))
+            if scored:
+                # Tie-break toward north (dir=0) so farm sidesteps favor open farmhouse porch highway over y=20 debris.
+                scored.sort(key=lambda item: (item[0], 0 if item[1] == 0 else 1))
+                return scored[0][1]
+        return None
 
     def update_return_time(self, elapsed_game_minutes: int) -> None:
         if elapsed_game_minutes > 0:
             self.max_return_minutes = max(self.max_return_minutes, elapsed_game_minutes)
 
 
-def bfs_next_dir_mem(
+def astar_next_dir_mem(
     state: GameState,
     goals: set[tuple[int, int]],
     nav: NavMemory,
     *,
     allow_goal_blocked: bool = True,
+    max_expansions: int = 8000,
 ) -> tuple[int, int] | None:
-    """BFS using observed passable_grid minus empirically blocked edges."""
-    m = state.map
-    if not m or not goals:
+    """Clearance-weighted A* over cached full map overlaid with live local passable_grid."""
+    if not goals or (not state.map and state.player.location not in nav.full_maps):
         return None
     loc = state.player.location
     start = (state.player.tile_x, state.player.tile_y)
     if start in goals:
         return None
-    q: deque[tuple[int, int]] = deque([start])
+
+    goal_list = list(goals)
+
+    def _h(x: int, y: int) -> int:
+        return min(abs(x - gx) + abs(y - gy) for gx, gy in goal_list)
+
+    pq: list[tuple[float, float, int, int]] = [(float(_h(*start)), 0.0, start[0], start[1])]
+    g_best: dict[tuple[int, int], float] = {start: 0.0}
     prev: dict[tuple[int, int], tuple[tuple[int, int], int]] = {}
-    seen: set[tuple[int, int]] = {start}
     reached: tuple[int, int] | None = None
-    while q:
-        x, y = q.popleft()
+    expanded = 0
+
+    while pq and expanded < max_expansions:
+        _, g, x, y = heapq.heappop(pq)
+        if g > g_best.get((x, y), float("inf")) + 1e-9:
+            continue
         if (x, y) in goals:
             reached = (x, y)
             break
+        expanded += 1
         for dx, dy, d in _DIRS:
             nx, ny = x + dx, y + dy
-            if (nx, ny) in seen:
-                continue
-            u, v = nx - m.origin_x, ny - m.origin_y
-            if not (0 <= u < m.width and 0 <= v < m.height):
+            in_b, ok = nav.is_passable(state, nx, ny)
+            if not in_b:
                 continue
             is_goal = (nx, ny) in goals
             if nav.is_edge_blocked(loc, (x, y), (nx, ny)) and not is_goal:
                 continue
-            if not m.passable_grid[v][u] and not (allow_goal_blocked and is_goal):
+            if not ok and not (allow_goal_blocked and is_goal):
                 continue
-            seen.add((nx, ny))
-            prev[(nx, ny)] = ((x, y), d)
-            q.append((nx, ny))
+            step_cost = 1.0 if is_goal else (1.0 + nav.clearance_penalty(state, nx, ny))
+            ng = g + step_cost
+            if ng + 1e-9 < g_best.get((nx, ny), float("inf")):
+                g_best[(nx, ny)] = ng
+                prev[(nx, ny)] = ((x, y), d)
+                heapq.heappush(pq, (ng + _h(nx, ny), ng, nx, ny))
+
     if reached is None:
         return None
     dirs: list[int] = []
@@ -87,6 +180,93 @@ def bfs_next_dir_mem(
     while run < len(dirs) and dirs[run] == first:
         run += 1
     return first, run
+
+
+def bfs_next_dir_mem(
+    state: GameState,
+    goals: set[tuple[int, int]],
+    nav: NavMemory,
+    *,
+    allow_goal_blocked: bool = True,
+) -> tuple[int, int] | None:
+    """Backward-compatible entry point using clearance-weighted A* + full-map cache."""
+    return astar_next_dir_mem(state, goals, nav, allow_goal_blocked=allow_goal_blocked)
+
+
+def _tool_for_debris(name: str, object_id: str) -> tuple[str | None, int, float]:
+    """Return (tool_keyword, swing_ticks, min_stamina) for Farm debris, or (None, 0, 0)."""
+    nl = (name or "").lower()
+    ol = (object_id or "").lower()
+    if "stone" in nl or ol in ("(o)343", "(o)450", "(o)294", "(o)295"):
+        return "pickaxe", 30, 22.0
+    if "twig" in nl or "branch" in nl or ol in ("(o)294", "(o)295"):
+        return "axe", 30, 22.0
+    if "weed" in nl or "fiber" in nl:
+        return "scythe", 24, 0.0
+    return None, 0, 0.0
+
+
+def clear_blocking_debris_ahead(
+    client: Any,
+    journal: RunJournal,
+    nav: NavMemory,
+    run_id: str,
+    episode: str,
+    day: int,
+    state: GameState,
+    direction: int,
+    *,
+    scope: ObservationScope = ObservationScope.FARMING,
+) -> tuple[GameState, bool]:
+    """Legally clear one Stone/Twig/Weeds directly ahead on Farm using Pickaxe/Axe/Scythe."""
+    if state.player.location != "Farm" or not state.map:
+        return state, False
+    ddx, ddy, _ = _DIRS[direction]
+    tx, ty = state.player.tile_x + ddx, state.player.tile_y + ddy
+    obj = next((o for o in state.map.interactables if o.tile_x == tx and o.tile_y == ty), None)
+    if obj is None:
+        return state, False
+    tool_kw, swing_ticks, min_stam = _tool_for_debris(obj.name, obj.object_id)
+    if tool_kw is None or state.player.stamina < min_stam:
+        return state, False
+    slot = next(
+        (i.slot for i in state.player.inventory if tool_kw in i.name.lower() or tool_kw in i.item_id.lower()),
+        None,
+    )
+    if slot is None:
+        return state, False
+    if state.player.current_tool_index != slot:
+        state, _, _ = _submit_and_step(
+            client, AgentAction(action_type="select_slot", params={"slot": slot}),
+            journal, run_id=run_id, episode=episode, day=day, scope=scope,
+        )
+    state, _, _ = _submit_and_step(
+        client, AgentAction(action_type="face", params={"direction": direction}),
+        journal, run_id=run_id, episode=episode, day=day, scope=scope,
+    )
+    state, res, _ = _submit_and_step(
+        client, AgentAction(action_type="use_tool", repeat_ticks=swing_ticks),
+        journal, run_id=run_id, episode=episode, day=day, scope=scope,
+    )
+    if not res.ok:
+        return state, False
+    for _ in range(15):
+        if not state.player.using_tool and state.player.can_move:
+            break
+        state, _, _ = _submit_and_step(
+            client, AgentAction(action_type="noop", repeat_ticks=2),
+            journal, run_id=run_id, episode=episode, day=day, scope=scope,
+        )
+    still_there = bool(
+        state.map and any(o.tile_x == tx and o.tile_y == ty for o in state.map.interactables)
+    )
+    if not still_there:
+        nav.blocked_edges = {e for e in nav.blocked_edges if not (e[0] == "Farm" and e[2] == (tx, ty))}
+        nav.tile_penalties.pop(("Farm", (tx, ty)), None)
+        nav.full_maps.pop("Farm", None)
+        nav.ensure_full_map(client, state)
+        return state, True
+    return state, False
 
 
 def _bfs_reachable(state: GameState) -> set[tuple[int, int]]:
@@ -136,7 +316,8 @@ def discover_clear_plots(state: GameState, count: int = 3) -> list[tuple[int, in
             return False
         if not m.passable_grid[v][u]:
             return False
-        if m.diggable_grid and (v < len(m.diggable_grid) and u < len(m.diggable_grid[v])):
+        already_tilled = (x, y) in f.tilled_tiles
+        if not already_tilled and m.diggable_grid and (v < len(m.diggable_grid) and u < len(m.diggable_grid[v])):
             if not m.diggable_grid[v][u]:
                 return False
         # South approach stance (x, y+1) must be walkable, unobstructed, and BFS-reachable.
@@ -149,26 +330,37 @@ def discover_clear_plots(state: GameState, count: int = 3) -> list[tuple[int, in
             return False
         return True
 
-    # Prefer tiles close to (hx - 2, hy + 5) or current player position.
-    px, py = state.player.tile_x, state.player.tile_y
+    # Prefer tiles close to the farmhouse stairs (hx, hy+2), favoring the open y<=hy+3 lane over y>=hy+5 debris.
+    ax, ay = hx, hy + 2
+    def _plot_score(x: int, y: int) -> int:
+        open_n = 0
+        for ddx, ddy, _ in _DIRS:
+            u2, v2 = (x + ddx) - m.origin_x, (y + 1 + ddy) - m.origin_y
+            if 0 <= u2 < m.width and 0 <= v2 < m.height and m.passable_grid[v2][u2]:
+                open_n += 1
+        row_pen = max(0, y - (hy + 3)) * 5
+        pocket_pen = 6 if open_n < 3 else 0
+        tilled_bonus = -10 if (x, y) in f.tilled_tiles else 0
+        return abs(x - ax) + abs(y - ay) + row_pen + pocket_pen + tilled_bonus
+
     best_row: list[tuple[int, int]] = []
     best_dist = 10**9
     for y in range(m.origin_y, m.origin_y + m.height - 1):
         for x in range(m.origin_x, m.origin_x + m.width - count + 1):
             row = [(x + i, y) for i in range(count)]
             if all(_is_candidate(tx, ty) for tx, ty in row):
-                dist = abs(x - px) + abs(y - py)
+                dist = _plot_score(x, y)
                 if dist < best_dist:
                     best_dist = dist
                     best_row = row
     if best_row:
         return best_row
-    # Fallback: closest individual clear tiles
+    # Fallback: closest individual clear tiles to farmhouse stairs
     singles = []
     for y in range(m.origin_y, m.origin_y + m.height - 1):
         for x in range(m.origin_x, m.origin_x + m.width):
             if _is_candidate(x, y):
-                singles.append((abs(x - px) + abs(y - py), (x, y)))
+                singles.append((_plot_score(x, y), (x, y)))
     singles.sort(key=lambda item: item[0])
     return [t for _, t in singles[:count]]
 
@@ -191,10 +383,12 @@ def walk_to_tile(
     goal_px = 64.0 * tx
     goal_py = 64.0 * ty + 16.0
     state = client.get_state_strict(scope)
+    nav.ensure_full_map(client, state)
     expected_loc = state.player.location
     stalls = 0
     replans = 0
     last_px = (state.player.x, state.player.y)
+    recent_tiles: list[tuple[int, int]] = []
 
     for _ in range(max_steps):
         if state.player.location != expected_loc or state.menu.active_menu is not None:
@@ -205,6 +399,12 @@ def walk_to_tile(
             return state, True
 
         pos = (state.player.tile_x, state.player.tile_y)
+        recent_tiles.append(pos)
+        if len(recent_tiles) > 10:
+            recent_tiles.pop(0)
+        # Hard oscillation circuit-breaker: repeated bouncing inside <=2 tiles stops looping immediately.
+        if len(recent_tiles) >= 10 and len(set(recent_tiles)) <= 2:
+            return state, False
         if pos != target_tile:
             step = bfs_next_dir_mem(state, {target_tile}, nav, allow_goal_blocked=True)
             if step is not None:
@@ -232,16 +432,41 @@ def walk_to_tile(
             journal, run_id=run_id, episode=episode, day=day, scope=scope,
         )
         cur_px = (state.player.x, state.player.y)
-        if abs(cur_px[0] - last_px[0]) < 0.5 and abs(cur_px[1] - last_px[1]) < 0.5:
+        move_dx = cur_px[0] - last_px[0]
+        move_dy = cur_px[1] - last_px[1]
+        # Axis-projected progress catches SDV corner-slide loops where pressing UP slides X sideways while Y is frozen!
+        axis_prog = (-move_dy if d == 0 else move_dy if d == 2 else move_dx if d == 1 else -move_dx)
+        perp_slide = (abs(move_dx) if d in (0, 2) else abs(move_dy))
+        if axis_prog < 0.5 and perp_slide >= 1.5:
+            # Corner-slide is actively clearing the corner! Continue the SAME direction instead of letting BFS pull back!
+            state, _, _ = _submit_and_step(
+                client,
+                AgentAction(action_type="move", params={"direction": d}, repeat_ticks=10),
+                journal, run_id=run_id, episode=episode, day=day, scope=scope,
+            )
+            cur_px = (state.player.x, state.player.y)
+            move_dx = cur_px[0] - last_px[0]
+            move_dy = cur_px[1] - last_px[1]
+            axis_prog = (-move_dy if d == 0 else move_dy if d == 2 else move_dx if d == 1 else -move_dx)
+        if axis_prog < 0.5:
             stalls += 1
             if stalls >= 2:
-                # Record blocked directional edge so BFS actually routes around it!
+                # On Farm, try clearing Stone/Twig/Weeds directly ahead before sidestepping!
+                state, cleared = clear_blocking_debris_ahead(client, journal, nav, run_id, episode, day, state, d, scope=scope)
+                if cleared:
+                    stalls = 0
+                    recent_tiles.clear()
+                    last_px = (state.player.x, state.player.y)
+                    continue
+                # Record collided edge/penalty and sidestep toward a genuinely passable neighbor.
                 ddx, ddy, _ = _DIRS[d]
                 nav.mark_blocked_edge(expected_loc, before_tile, (before_tile[0] + ddx, before_tile[1] + ddy))
-                nudge = (d + 1) % 4 if replans % 2 == 0 else (d + 3) % 4
+                nudge = nav.pick_clear_sidestep(state, d)
+                if nudge is None:
+                    return state, False
                 state, _, _ = _submit_and_step(
                     client,
-                    AgentAction(action_type="move", params={"direction": nudge}, repeat_ticks=12),
+                    AgentAction(action_type="move", params={"direction": nudge}, repeat_ticks=10),
                     journal, run_id=run_id, episode=episode, day=day, scope=scope,
                 )
                 replans += 1
