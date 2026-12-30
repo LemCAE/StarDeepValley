@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StarDeep Valley · 限时种植路线</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#eff5f6;color:#133d44;font:15px/1.55 Bahnschrift,"Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{margin:auto;max-width:1230px;padding:18px 4vw}
+header,.row,nav,.tools{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{border-bottom:2px solid #133d44;padding-bottom:10px}
+header b{font-size:22px}h1{font-size:clamp(24px,3vw,34px);margin:18px 0 3px}
+p,footer{color:#42646c;margin:5px 0}nav{margin:18px 0}
+button,select{font:inherit;color:inherit;background:white;border:1px solid #aac6c4;border-radius:5px;padding:6px 10px;min-height:38px;cursor:pointer}
+button:hover{background:#d1e8e4}:focus-visible{outline:3px solid #d86422;outline-offset:2px}
+button:disabled{cursor:default;opacity:.5}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+article{background:white;padding:16px 22px;border-radius:10px;min-width:0;border-top:4px solid var(--ink)}
+article select{font-weight:bold;color:var(--ink);font-size:17px}
+article b{font-size:20px;color:var(--ink)}
+svg{display:block;width:100%;max-height:355px;margin:8px auto}
+.grid{fill:#e1eceb}.pending{fill:#fff;stroke:#759897;stroke-width:2;stroke-dasharray:5 3}
+text{text-anchor:middle;font-size:13px;fill:#496566}
+.num{font-size:20px;fill:white;font-weight:bold}
+.scale{display:flex;gap:3px;align-items:center;height:40px}
+.scale button{border:0;padding:0;min-width:0;color:white;background:var(--ink);font-size:14px;min-height:32px}
+.scale .off{opacity:.55}.scale button:hover{opacity:.83}
+.scale span{height:32px;background:#edf2f3}
+input{accent-color:#14685f;min-width:140px;width:100%;cursor:pointer}
+.seek{display:flex;align-items:center;gap:12px;white-space:nowrap;margin:17px 0}
+#summary{font-size:16px;font-weight:600}
+footer{font-size:13px;margin-top:12px}
+@media(max-width:780px){.compare{grid-template-columns:1fr}main{max-width:550px;padding:14px}article{padding:12px}.tools{gap:5px}header b{font-size:18px}button,select{font-size:14px}article select{font-size:15px}}
+</style>
+<main>
+<header><b>StarDeep Valley</b><span>K08　真机路线对照</span></header>
+<h1>600 个逻辑步，能种完几格？</h1>
+<p>同一批八格空地，每格需整地、播种和浇水。比较两种策略从同一起点出发，如何分配时间。</p>
+<nav>
+<div class="tools"><button id="prev" aria-label="上一个布局">‹</button><select id="layout" aria-label="布局"></select><button id="next" aria-label="下一个布局">›</button></div>
+<div class="tools"><button id="win">右侧做得更多</button><button id="lose">右侧做得更少</button><button id="draw">完成数相同</button></div>
+</nav>
+<div class="compare">
+<article style="--ink:#266592" id="left"></article>
+<article style="--ink:#0b745d" id="right"></article>
+</div>
+<div class="seek"><label for="step">按完成顺序回看</label><input id="step" type="range" min="0" max="6" value="6"><output id="frame" for="step"></output></div>
+<div id="summary" aria-live="polite"></div>
+<footer>虚线框为尚未完成的目标，编号表示完成顺序。橙色圆环是起点。为方便对照，行走轨迹向北平移一格，与目标地块对齐。色条宽度对应每格实测用时，点击可跳转。单次预算内只规划能做完的任务。两种网络使用训练种子 11，样本来自同一隔离农场的 32 组布局。</footer>
+</main>
+<script>
+const data=/*K08*/null
+const $=id=>document.getElementById(id)
+const names={nearest:"最近邻",full:"全程图网络",omit2:"六格目标图网络",exhaustive:"限时穷举"}
+const sides=["left","right"]
+for(const side of sides){
+ $(side).innerHTML='<div class="row"><select aria-label="选择方法">'+Object.entries(names).map(([k,n])=>'<option value="'+k+'">'+n+'</option>').join("")+'</select><b></b></div><svg viewBox="0 0 460 330" role="img" aria-label="作业路线"></svg><div class="scale"></div><p></p>'
+ const el=$(side).querySelector("select")
+ el.value=side==="left"?"full":"omit2"
+ el.onchange=()=>show(index)
+}
+const method=side=>$(side).querySelector("select").value
+const layouts=data.cases
+$("layout").innerHTML=layouts.map((_,i)=>'<option value="'+i+'">布局 '+(i+1)+' / '+layouts.length+'</option>').join("")
+let index=0
+const sign=i=>Math.sign(layouts[i].methods[method("right")].length-layouts[i].methods[method("left")].length)
+function jump(direction){
+ for(let j=1;j<=layouts.length;j++){
+  const i=(index+j)%layouts.length
+  if(sign(i)===direction)return show(i)
+ }
+}
+function draw(side,r,n){
+ const el=$(side),all=r.methods[method(side)],stops=all.slice(0,n)
+ const t=stops.length?stops.at(-1)[2]:0
+ el.querySelector("b").textContent=stops.length+" 格 · "+t+" 步"
+ const X=x=>60+61*(x-55),Y=y=>35+61*(y-20)
+ let base="",labels="",path="M"+X(58)+" "+Y(21)
+ for(let x=55;x<62;x++){
+  base+='<text x="'+X(x)+'" y="321">'+x+'</text>'
+  for(let y=20;y<25;y++){
+   if(x===55)base+='<text x="14" y="'+(Y(y)+5)+'">'+y+'</text>'
+   const target=r.points.some(([a,b])=>a===x&&b===y)&&!stops.some(([a,b])=>a===x&&b===y)
+   base+='<rect x="'+(X(x)-27)+'" y="'+(Y(y)-27)+'" width="54" height="54" rx="7" class="'+(target?"pending":"grid")+'"/>'
+  }
+ }
+ stops.forEach(([x,y,end],i)=>{
+  path+=" H"+X(x)+" V"+Y(y)
+  labels+='<g><title>第 '+(i+1)+' 格，坐标 '+x+', '+y+'，第 '+end+' 步完成</title><circle cx="'+X(x)+'" cy="'+Y(y)+'" r="19" fill="var(--ink)"/><text class="num" x="'+X(x)+'" y="'+(Y(y)+7)+'">'+(i+1)+'</text></g>'
+ })
+ el.querySelector("svg").innerHTML=base+'<path d="'+path+'" fill="none" stroke="var(--ink)" stroke-linejoin="round" stroke-width="5"/>'+labels+'<circle cx="'+X(58)+'" cy="'+Y(21)+'" r="23" fill="none" stroke="#d86422" stroke-width="4"/>'
+ const bar=el.querySelector(".scale")
+ bar.replaceChildren()
+ all.forEach((pt,i)=>{
+  const dt=pt[2]-(all[i-1]?.[2]||0)
+  const btn=document.createElement("button")
+  btn.style.flex=dt
+  btn.textContent=dt
+  btn.title="第 "+(i+1)+" 格耗时 "+dt+" 步"
+  btn.className=i<n?"":"off"
+  btn.onclick=()=>{$("step").value=i+1;render();bar.children[i].focus()}
+  bar.append(btn)
+ })
+ const rest=document.createElement("span")
+ rest.style.flex=600-all.at(-1)[2]
+ bar.append(rest)
+ el.querySelector("p").textContent="剩余 "+(600-t)+" 步　已用 "+4*stops.length+" 点体力　"+(stops.length===all.length?"已停止":"尚有 "+(all.length-stops.length)+" 格操作")
+}
+function render(){
+ const n=+$("step").value
+ $("frame").textContent=n+" / 6"
+ for(const s of sides)draw(s,layouts[index],n)
+ const delta=layouts.map((_,i)=>sign(i))
+ $("summary").textContent="全部 "+layouts.length+" 组中，右侧完成更多 "+delta.filter(d=>d>0).length+" 组，相同 "+delta.filter(d=>d===0).length+" 组，更少 "+delta.filter(d=>d<0).length+" 组。"
+ for(const [id,d] of [["win",1],["lose",-1],["draw",0]])$(id).disabled=!delta.includes(d)
+}
+function show(i){
+ index=(i+layouts.length)%layouts.length
+ $("layout").value=index
+ $("step").value=6
+ render()
+}
+$("prev").onclick=()=>show(index-1)
+$("next").onclick=()=>show(index+1)
+$("layout").onchange=()=>show(+$("layout").value)
+$("step").oninput=render
+$("win").onclick=()=>jump(1)
+$("lose").onclick=()=>jump(-1)
+$("draw").onclick=()=>jump(0)
+show(0)
+$("win").click()
+</script>
+</html>
