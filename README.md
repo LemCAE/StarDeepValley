@@ -2,7 +2,9 @@
 
 以《星露谷物语》（Stardew Valley 1.6.15 / SMAPI 4.5.2）为实验环境的机器学习与分层智能体研究平台。
 
-当前处于 Phase 2。先读[研究路线与实验索引](docs/RESEARCH.md)和[目标条件化调度与补水 K09–K12](docs/reports/K09-K12.md)。同一网络能根据覆盖或收益目标选择地块、调整顺序和安排补水。已在隔离农场验证首日作业，收益仍为估值。用本地真机记录与权重运行 `python scripts/pond_view.py K11a` 可生成决策回看页。
+**研究接手**　先读[当前状态与 Ant 启动指令](docs/research/STATUS.md)，再看[研究路线与审查规则](docs/RESEARCH.md)、[跨日与日常活动协议](docs/research/DAILY.md)和[中长期工作包](docs/research/PROGRAM.md)。
+
+[目标条件化调度与补水 K09–K12](docs/reports/K09-K12.md) 中，同一网络能根据覆盖或收益目标选择地块、调整顺序和安排补水。已在隔离农场验证首日作业，收益仍为估值。用本地真机记录与权重运行 `python scripts/pond_view.py K11a` 可生成决策回看页。
 
 [真机种植与限时调度 K04–K08](docs/reports/K04-K08.md) 覆盖连续整地、播种、浇水和限时重排。用本地真机记录运行 `scripts/field_view.py K08live --run K08b` 可生成路线对照页。
 
