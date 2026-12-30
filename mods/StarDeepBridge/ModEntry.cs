@@ -14,6 +14,7 @@ public sealed class ModEntry : Mod
     private ActionExecutor _actionExecutor = null!;
     private TcpBridgeServer _server = null!;
     private Farmer? _labFarmer;
+    private bool _adminLocked = false;
 
     public override void Entry(IModHelper helper)
     {
@@ -25,14 +26,18 @@ public sealed class ModEntry : Mod
         _actionExecutor = new ActionExecutor();
         _runMode.SetActionExecutor(_actionExecutor);
         _server = new TcpBridgeServer(_config, Monitor, HandleRequest);
+        _stateExtractor.SetRuntimeProviders(() => _server.EventSeq, () => _adminLocked);
         _runMode.SetPausedPump(() => _server.DrainMainThreadQueue());
 
         helper.Events.GameLoop.GameLaunched += OnGameLaunched;
         helper.Events.GameLoop.UpdateTicking += OnUpdateTicking;
         helper.Events.GameLoop.UpdateTicked += OnUpdateTicked;
-        helper.Events.GameLoop.SaveLoaded += (_, _) => _server.EnqueueEvent("save_loaded", _runMode.LogicTicksTotal, new { save = Constants.SaveFolderName });
-        helper.Events.GameLoop.DayStarted += (_, _) => _server.EnqueueEvent("day_started", _runMode.LogicTicksTotal, new { day = Game1.dayOfMonth, season = Game1.currentSeason, year = Game1.year });
-        helper.Events.GameLoop.DayEnding += (_, _) => _server.EnqueueEvent("day_ending", _runMode.LogicTicksTotal);
+        helper.Events.GameLoop.SaveLoaded += (_, _) => _server.EnqueueEvent("save_loaded", _runMode.LogicTicksTotal, new { save = Constants.SaveFolderName, day = Game1.dayOfMonth, season = Game1.currentSeason, year = Game1.year });
+        helper.Events.GameLoop.Saving += (_, _) => _server.EnqueueEvent("saving", _runMode.LogicTicksTotal, new { save = Constants.SaveFolderName, day = Game1.dayOfMonth, season = Game1.currentSeason, year = Game1.year });
+        helper.Events.GameLoop.Saved += (_, _) => _server.EnqueueEvent("saved", _runMode.LogicTicksTotal, new { save = Constants.SaveFolderName, day = Game1.dayOfMonth, season = Game1.currentSeason, year = Game1.year });
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) => _server.EnqueueEvent("returned_to_title", _runMode.LogicTicksTotal);
+        helper.Events.GameLoop.DayStarted += (_, _) => _server.EnqueueEvent("day_started", _runMode.LogicTicksTotal, new { day = Game1.dayOfMonth, season = Game1.currentSeason, year = Game1.year, days_played = (int)Game1.stats.DaysPlayed, money = Game1.player?.Money, weather = StateExtractor.GetWeatherName() });
+        helper.Events.GameLoop.DayEnding += (_, _) => _server.EnqueueEvent("day_ending", _runMode.LogicTicksTotal, new { day = Game1.dayOfMonth, season = Game1.currentSeason, year = Game1.year, days_played = (int)Game1.stats.DaysPlayed, money = Game1.player?.Money });
         helper.Events.Player.Warped += (_, e) => _server.EnqueueEvent("location_warped", _runMode.LogicTicksTotal, new { from = e.OldLocation?.Name, to = e.NewLocation?.Name });
         helper.Events.Display.MenuChanged += (_, e) => _server.EnqueueEvent("menu_changed", _runMode.LogicTicksTotal, new { from = e.OldMenu?.GetType().Name, to = e.NewMenu?.GetType().Name });
 
@@ -96,7 +101,8 @@ public sealed class ModEntry : Mod
                     ["bridge_version"] = ProtocolConstants.Version,
                     ["smapi_version"] = Constants.ApiVersion.ToString(),
                     ["game_version"] = Game1.version,
-                    ["privileged_channel_enabled"] = _config.PrivilegedChannelEnabled,
+                    ["privileged_channel_enabled"] = _config.PrivilegedChannelEnabled && !_adminLocked,
+                    ["admin_locked"] = _adminLocked,
                     ["save_isolated"] = _saveGuard.IsCurrentSaveIsolated(out string reason),
                     ["save_guard_reason"] = reason,
                     ["effective_saves_dir"] = StardewValley.Program.GetSavesFolder(),
@@ -179,8 +185,8 @@ public sealed class ModEntry : Mod
 
     private ProtocolResponse HandleAdminReset(ProtocolRequest req)
     {
-        if (!_config.PrivilegedChannelEnabled)
-            return Error(req.RequestId, "PRIVILEGED_DISABLED", "Privileged reset requires PrivilegedChannelEnabled=true in config.json.");
+        if (!_config.PrivilegedChannelEnabled || _adminLocked)
+            return Error(req.RequestId, _adminLocked ? "ADMIN_LOCKED" : "PRIVILEGED_DISABLED", "Privileged reset requires unlocked PrivilegedChannelEnabled=true in config.json.");
 
         if (!_saveGuard.IsCurrentSaveIsolated(out string reason))
             return Error(req.RequestId, "SAVE_GUARD_BLOCKED", reason);
@@ -203,8 +209,8 @@ public sealed class ModEntry : Mod
 
     private ProtocolResponse HandleAdmin(ProtocolRequest req)
     {
-        if (!_config.PrivilegedChannelEnabled)
-            return Error(req.RequestId, "PRIVILEGED_DISABLED", "Privileged admin channel is disabled.");
+        if (!_config.PrivilegedChannelEnabled || _adminLocked)
+            return Error(req.RequestId, _adminLocked ? "ADMIN_LOCKED" : "PRIVILEGED_DISABLED", "Privileged admin channel is disabled or locked.");
 
         if (!_saveGuard.IsCurrentSaveIsolated(out string guardReason))
             return Error(req.RequestId, "SAVE_GUARD_BLOCKED", guardReason);
@@ -255,17 +261,37 @@ public sealed class ModEntry : Mod
                 };
             }
 
-            case "load_save":
+            case "lock_admin":
             {
-                string folder = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("folder", out var fEl) ? (fEl.GetString() ?? "") : "";
-                if (string.IsNullOrWhiteSpace(folder))
-                    return Error(req.RequestId, "MISSING_FOLDER", "folder is required.");
-                SaveGame.Load(folder);
+                _adminLocked = true;
+                _server.EnqueueEvent("admin_locked", _runMode.LogicTicksTotal);
                 return new ProtocolResponse
                 {
                     RequestId = req.RequestId,
                     Ok = true,
-                    Payload = new Dictionary<string, object?> { ["loading"] = folder },
+                    Payload = new Dictionary<string, object?> { ["admin_locked"] = true },
+                };
+            }
+
+            case "load_save":
+            {
+                string folder = p.ValueKind == JsonValueKind.Object && p.TryGetProperty("folder", out var fEl) ? (fEl.GetString() ?? "") : "";
+                if (string.IsNullOrWhiteSpace(folder) || !System.Text.RegularExpressions.Regex.IsMatch(folder, "^[A-Za-z0-9_-]+$"))
+                    return Error(req.RequestId, "INVALID_FOLDER", "folder must match ^[A-Za-z0-9_-]+$ with no path separators.");
+                string savesDir = Path.GetFullPath(StardewValley.Program.GetSavesFolder());
+                string fullTarget = Path.GetFullPath(Path.Combine(savesDir, folder));
+                if (!string.Equals(Path.GetDirectoryName(fullTarget), savesDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar), StringComparison.OrdinalIgnoreCase)
+                    || !Directory.Exists(fullTarget))
+                    return Error(req.RequestId, "MISSING_FOLDER", $"Isolated save folder '{folder}' not found in '{savesDir}'.");
+                SaveGame.Load(folder);
+                if (Game1.activeClickableMenu is StardewValley.Menus.TitleMenu)
+                    Game1.exitActiveMenu();
+                _runMode.Resume();
+                return new ProtocolResponse
+                {
+                    RequestId = req.RequestId,
+                    Ok = true,
+                    Payload = new Dictionary<string, object?> { ["loading"] = folder, ["effective_saves_dir"] = savesDir },
                 };
             }
 

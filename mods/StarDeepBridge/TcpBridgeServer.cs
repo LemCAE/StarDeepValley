@@ -21,6 +21,7 @@ public sealed class TcpBridgeServer : IDisposable
     private Task? _acceptTask;
     private readonly ConcurrentQueue<PendingCommand> _mainThreadQueue = new();
     private readonly ConcurrentQueue<GameEventMessage> _eventQueue = new();
+    private long _eventSeq = 0;
     private long _requestsProcessed = 0;
 
     public TcpBridgeServer(BridgeConfig config, IMonitor monitor, Func<ProtocolRequest, ProtocolResponse> handler)
@@ -32,6 +33,7 @@ public sealed class TcpBridgeServer : IDisposable
 
     public int ConnectedClients { get; private set; }
     public long RequestsProcessed => _requestsProcessed;
+    public long EventSeq => Interlocked.Read(ref _eventSeq);
 
     public void Start()
     {
@@ -51,6 +53,7 @@ public sealed class TcpBridgeServer : IDisposable
 
         _eventQueue.Enqueue(new GameEventMessage
         {
+            Seq = Interlocked.Increment(ref _eventSeq),
             EventType = eventType,
             Tick = tick,
             Payload = payload ?? new Dictionary<string, object?>(),
@@ -161,7 +164,7 @@ public sealed class TcpBridgeServer : IDisposable
                         var tcs = new TaskCompletionSource<ProtocolResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
                         _mainThreadQueue.Enqueue(new PendingCommand(req, tcs));
                         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                        timeoutCts.CancelAfter(TimeSpan.FromSeconds(10));
+                        timeoutCts.CancelAfter(TimeSpan.FromSeconds(15));
                         try
                         {
                             resp = await tcs.Task.WaitAsync(timeoutCts.Token);

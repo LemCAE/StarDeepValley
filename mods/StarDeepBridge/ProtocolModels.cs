@@ -61,6 +61,9 @@ public sealed class GameEventMessage
     [JsonPropertyName("event_id")]
     public string EventId { get; set; } = Guid.NewGuid().ToString("N")[..10];
 
+    [JsonPropertyName("seq")]
+    public long Seq { get; set; }
+
     [JsonPropertyName("event_type")]
     public string EventType { get; set; } = "";
 

@@ -18,11 +18,30 @@ public sealed class StateExtractor
 {
     private readonly BridgeConfig _config;
     private readonly RunModeController _runMode;
+    private Func<long>? _eventSeqProvider;
+    private Func<bool>? _adminLockedProvider;
 
     public StateExtractor(BridgeConfig config, RunModeController runMode)
     {
         _config = config;
         _runMode = runMode;
+    }
+
+    public void SetRuntimeProviders(Func<long> eventSeqProvider, Func<bool> adminLockedProvider)
+    {
+        _eventSeqProvider = eventSeqProvider;
+        _adminLockedProvider = adminLockedProvider;
+    }
+
+    public static string GetWeatherName()
+    {
+        if (Game1.isGreenRain) return "GreenRain";
+        if (Game1.isLightning) return "Storm";
+        if (Game1.isRaining) return "Rain";
+        if (Game1.isSnowing) return "Snow";
+        if (Game1.isDebrisWeather) return "Wind";
+        if (Utility.isFestivalDay(Game1.dayOfMonth, Game1.season)) return "Festival";
+        return "Sun";
     }
 
     public Dictionary<string, object?> Extract(string scope = "compact")
@@ -39,11 +58,7 @@ public sealed class StateExtractor
             ["time"] = ExtractTime(),
             ["menu"] = ExtractMenu(),
             ["event"] = ExtractEvent(),
-            ["metadata"] = new Dictionary<string, object?>
-            {
-                ["world_ready"] = Context.IsWorldReady,
-                ["harmony_applied"] = _runMode.HarmonyApplied,
-            },
+            ["metadata"] = ExtractMetadata(),
         };
 
         if (!Context.IsWorldReady)
@@ -144,6 +159,8 @@ public sealed class StateExtractor
             ["water_left"] = p.Items.OfType<WateringCan>().FirstOrDefault()?.WaterLeft,
             ["is_moving"] = p.isMoving(),
             ["can_move"] = p.CanMove,
+            ["is_in_bed"] = p.isInBed.Value,
+            ["passed_out"] = p.passedOut,
             ["skills"] = new Dictionary<string, object?>
             {
                 ["farming"] = p.FarmingLevel,
@@ -180,7 +197,7 @@ public sealed class StateExtractor
             ["day_of_month"] = Game1.dayOfMonth,
             ["days_played"] = (int)Game1.stats.DaysPlayed,
             ["time_of_day"] = Game1.timeOfDay,
-            ["weather"] = Game1.isRaining ? (Game1.isLightning ? "Storm" : "Rain") : "Sun",
+            ["weather"] = GetWeatherName(),
             ["tomorrow_weather"] = Game1.weatherForTomorrow,
             ["daily_luck"] = Math.Round(Game1.player?.DailyLuck ?? 0.0, 4),
             ["is_outdoor"] = Game1.currentLocation?.IsOutdoors ?? false,
@@ -235,7 +252,30 @@ public sealed class StateExtractor
             grid.Add(row);
         }
 
-        return new Dictionary<string, object?>
+        var doors = new List<Dictionary<string, object?>>();
+        foreach (var dp in loc.doors.Pairs)
+        {
+            doors.Add(new Dictionary<string, object?>
+            {
+                ["x"] = dp.Key.X,
+                ["y"] = dp.Key.Y,
+                ["target"] = dp.Value,
+            });
+        }
+        var warps = new List<Dictionary<string, object?>>();
+        foreach (var wp in loc.warps)
+        {
+            warps.Add(new Dictionary<string, object?>
+            {
+                ["x"] = wp.X,
+                ["y"] = wp.Y,
+                ["target_name"] = wp.TargetName,
+                ["target_x"] = wp.TargetX,
+                ["target_y"] = wp.TargetY,
+            });
+        }
+
+        var mapData = new Dictionary<string, object?>
         {
             ["name"] = loc.NameOrUniqueName,
             ["width"] = Math.Max(w, 0),
@@ -245,7 +285,33 @@ public sealed class StateExtractor
             ["passable_grid"] = grid,
             ["refill_tiles"] = refill,
             ["interactables"] = interactables,
+            ["doors"] = doors,
+            ["warps"] = warps,
         };
+
+        if (loc is FarmHouse fh)
+        {
+            mapData["is_farm_house"] = true;
+            var bedSpot = fh.GetPlayerBedSpot();
+            mapData["bed_spot"] = new[] { bedSpot.X, bedSpot.Y };
+            var bedTiles = new List<int[]>();
+            var bed = fh.GetPlayerBed();
+            if (bed != null)
+            {
+                var bb = bed.GetBoundingBox();
+                int x0 = bb.Left / 64;
+                int y0 = bb.Top / 64;
+                int x1 = (bb.Right - 1) / 64;
+                int y1 = (bb.Bottom - 1) / 64;
+                for (int by = y0; by <= y1; by++)
+                    for (int bx = x0; bx <= x1; bx++)
+                        bedTiles.Add(new[] { bx, by });
+                mapData["bed_bounds"] = new[] { bb.Left, bb.Top, bb.Right, bb.Bottom };
+            }
+            mapData["bed_tiles"] = bedTiles;
+        }
+
+        return mapData;
     }
 
     private static List<Dictionary<string, object?>> ExtractNpcs()
@@ -345,9 +411,21 @@ public sealed class StateExtractor
             });
         }
 
+        var shippingItems = new List<Dictionary<string, object?>>();
         int shippingValue = 0;
         foreach (var item in farm.getShippingBin(Game1.player))
+        {
+            if (item == null) continue;
             shippingValue += item.salePrice() * item.Stack;
+            shippingItems.Add(new Dictionary<string, object?>
+            {
+                ["item_id"] = item.QualifiedItemId ?? item.ItemId,
+                ["name"] = item.Name,
+                ["quantity"] = item.Stack,
+                ["quality"] = item.Quality,
+                ["sell_price"] = item.salePrice(),
+            });
+        }
 
         return new Dictionary<string, object?>
         {
@@ -358,6 +436,7 @@ public sealed class StateExtractor
             ["machines"] = machines,
             ["buildings"] = buildings,
             ["shipping_bin_value"] = shippingValue,
+            ["shipping_bin_items"] = shippingItems,
         };
     }
 
@@ -433,18 +512,115 @@ public sealed class StateExtractor
         };
     }
 
+    private Dictionary<string, object?> ExtractMetadata()
+    {
+        bool worldReady = Context.IsWorldReady;
+        bool isSaving = Game1.game1?.IsSaving ?? false;
+        bool newDay = Game1.newDay;
+        bool syncActive = Game1.newDaySync != null && Game1.newDaySync.hasStarted() && !Game1.newDaySync.hasFinished();
+        bool fadeToBlack = Game1.fadeToBlack;
+        bool inSaveMenu = Game1.activeClickableMenu is SaveGameMenu;
+        string saveStage = !worldReady ? "title"
+            : (isSaving || inSaveMenu) ? "saving"
+            : syncActive ? "day_sync"
+            : newDay ? "new_day"
+            : fadeToBlack ? "fade"
+            : "ready";
+
+        return new Dictionary<string, object?>
+        {
+            ["world_ready"] = worldReady,
+            ["harmony_applied"] = _runMode.HarmonyApplied,
+            ["save_folder_name"] = Constants.SaveFolderName,
+            ["is_saving"] = isSaving || inSaveMenu,
+            ["new_day"] = newDay,
+            ["new_day_sync_active"] = syncActive,
+            ["showing_end_of_night"] = Game1.showingEndOfNightStuff,
+            ["end_of_night_menus_count"] = Game1.endOfNightMenus?.Count ?? 0,
+            ["fade_to_black"] = fadeToBlack,
+            ["fade_to_black_alpha"] = Math.Round(Game1.fadeToBlackAlpha, 3),
+            ["save_stage"] = saveStage,
+            ["admin_locked"] = _adminLockedProvider?.Invoke() ?? false,
+            ["event_seq"] = _eventSeqProvider?.Invoke() ?? 0,
+            ["pending_steps"] = _runMode.PendingSteps,
+        };
+    }
+
     private static Dictionary<string, object?> ExtractMenu()
     {
         var menu = Game1.activeClickableMenu;
-        return new Dictionary<string, object?>
+        var info = new Dictionary<string, object?>
         {
             ["active_menu"] = menu?.GetType().Name,
             ["is_dialogue"] = menu is DialogueBox,
+            ["is_question"] = false,
             ["is_shop"] = menu is ShopMenu,
             ["is_title_screen"] = menu is TitleMenu,
             ["is_shipping_screen"] = menu is ShippingMenu,
+            ["is_level_up"] = menu is LevelUpMenu,
+            ["is_save_menu"] = menu is SaveGameMenu,
             ["choices"] = Array.Empty<string>(),
+            ["choice_keys"] = Array.Empty<string>(),
         };
+
+        if (menu is DialogueBox db)
+        {
+            bool isQuestion = ReadField<bool>(db, "isQuestion");
+            var responses = ReadField<Response[]>(db, "responses") ?? Array.Empty<Response>();
+            info["is_question"] = isQuestion;
+            info["dialogue_text"] = db.getCurrentString() ?? "";
+            info["selected_response"] = ReadField<int>(db, "selectedResponse");
+            info["transitioning"] = ReadField<bool>(db, "transitioning");
+            info["safety_timer"] = ReadField<int>(db, "safetyTimer");
+            info["question_finish_pause_timer"] = ReadField<int>(db, "questionFinishPauseTimer");
+            info["choices"] = responses.Select(r => r.responseText ?? "").ToList();
+            info["choice_keys"] = responses.Select(r => r.responseKey ?? "").ToList();
+        }
+        else if (menu is ShippingMenu sm)
+        {
+            int introTimer = ReadField<int>(sm, "introTimer");
+            bool outro = ReadField<bool>(sm, "outro");
+            bool savedYet = ReadField<bool>(sm, "savedYet");
+            var totals = ReadField<List<int>>(sm, "categoryTotals") ?? new List<int>();
+            var catItems = ReadField<List<List<Item>>>(sm, "categoryItems") ?? new List<List<Item>>();
+            var shipped = new List<Dictionary<string, object?>>();
+            for (int c = 0; c < catItems.Count; c++)
+            {
+                if (catItems[c] == null) continue;
+                foreach (var it in catItems[c])
+                {
+                    if (it == null) continue;
+                    shipped.Add(new Dictionary<string, object?>
+                    {
+                        ["category_index"] = c,
+                        ["item_id"] = it.QualifiedItemId ?? it.ItemId,
+                        ["name"] = it.Name,
+                        ["quantity"] = it.Stack,
+                        ["quality"] = it.Quality,
+                        ["sell_price"] = it.salePrice(),
+                    });
+                }
+            }
+            info["shipping_intro_done"] = introTimer <= 0;
+            info["shipping_intro_timer"] = introTimer;
+            info["shipping_outro"] = outro;
+            info["shipping_saved_yet"] = savedYet;
+            info["shipping_totals"] = totals;
+            info["shipping_items"] = shipped;
+        }
+        else if (menu is LevelUpMenu lum)
+        {
+            info["level_up_is_active"] = ReadField<bool>(lum, "isActive");
+            info["level_up_profession_chooser"] = ReadField<bool>(lum, "isProfessionChooser");
+            info["level_up_timer"] = ReadField<int>(lum, "timerBeforeStart");
+        }
+        else if (menu is SaveGameMenu sgm)
+        {
+            info["save_complete_pause"] = ReadField<int>(sgm, "completePause");
+            info["save_quit"] = ReadField<bool>(sgm, "quit");
+        }
+
+        return info;
     }
 
     private static List<Dictionary<string, object?>> ExtractQuests()

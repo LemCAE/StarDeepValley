@@ -60,6 +60,9 @@ class StarDeepBridgeClient:
         self._on_event = on_event
         self.bridge_info: dict[str, Any] = {}
         self.recent_events: list[GameEvent] = []
+        self._event_log: list[GameEvent] = []
+        self._seen_event_keys: set[tuple[int, str]] = set()
+        self._last_event_seq: int = 0
         self.rtt_samples_ms: list[float] = []
 
     @property
@@ -102,9 +105,37 @@ class StarDeepBridgeClient:
             self.recent_events.append(ev)
             if len(self.recent_events) > 512:
                 del self.recent_events[:256]
+            key = (ev.seq, ev.event_id)
+            if key not in self._seen_event_keys:
+                self._seen_event_keys.add(key)
+                self._event_log.append(ev)
+                if ev.seq > self._last_event_seq:
+                    self._last_event_seq = ev.seq
+                if len(self._event_log) > 4096:
+                    drop = self._event_log[:1024]
+                    for old in drop:
+                        self._seen_event_keys.discard((old.seq, old.event_id))
+                    del self._event_log[:1024]
             if self._on_event is not None:
                 self._on_event(ev)
         return resp
+
+    def event_cursor(self) -> int:
+        with self._lock:
+            return self._last_event_seq if self._last_event_seq > 0 else len(self._event_log)
+
+    def get_events_since(self, cursor: int) -> list[GameEvent]:
+        with self._lock:
+            if any(ev.seq > 0 for ev in self._event_log):
+                return [ev for ev in self._event_log if ev.seq > cursor]
+            return list(self._event_log[cursor:])
+
+    def get_state_strict(self, scope: ObservationScope = ObservationScope.COMPACT) -> GameState:
+        from stardeep.protocol import parse_wire_state
+        resp = self.request(ProtocolRequest(type=MessageType.GET_STATE, payload={"scope": scope.value}))
+        if not resp.ok:
+            raise BridgeError(resp.error_code or "STATE_ERROR", resp.error_message or "")
+        return parse_wire_state(resp.payload).project(scope)
 
     def request(self, req: ProtocolRequest, *, reconnect: bool = True) -> ProtocolResponse:
         with self._lock:

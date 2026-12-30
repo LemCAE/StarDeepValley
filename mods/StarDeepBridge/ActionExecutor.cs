@@ -18,6 +18,9 @@ public sealed class ActionExecutor
         "set_crop_ready", "set_time", "set_weather", "set_luck",
         "teleport", "reset", "load_scenario", "set_run_mode",
         "prepare_farm_trial",
+        "advance_to_next_day", "new_game", "load_save", "snapshot_save",
+        "lock_admin", "open_bobber_calibration", "probe_seed_shop",
+        "dump_game_data", "set_fishing_hold_override",
     };
 
     private bool _holdingReel = false;
@@ -154,12 +157,27 @@ public sealed class ActionExecutor
 
             case "close_menu":
                 ClearVirtualReel();
+                if (Game1.activeClickableMenu is SaveGameMenu or ShippingMenu or LevelUpMenu)
+                    return Result(actionId, false, level, actionType, 0, "MENU_NOT_CLOSABLE",
+                        $"Cannot force-close {Game1.activeClickableMenu.GetType().Name}; use normal menu actions.");
+                if (Game1.activeClickableMenu is DialogueBox dbClose && GetField<bool>(dbClose, "isQuestion"))
+                    return Result(actionId, false, level, actionType, 0, "MENU_NOT_CLOSABLE",
+                        "Cannot force-close question dialogue; use menu_cancel or menu_confirm.");
                 if (Game1.activeClickableMenu != null)
                 {
                     Game1.exitActiveMenu();
                     return Result(actionId, true, level, actionType, 1, null, "menu closed");
                 }
                 return Result(actionId, true, level, actionType, 1, null, "no active menu");
+
+            case "menu_select":
+                return HandleMenuSelect(actionId, level, actionType, p);
+
+            case "menu_confirm":
+                return HandleMenuConfirm(actionId, level, actionType, p);
+
+            case "menu_cancel":
+                return HandleMenuCancel(actionId, level, actionType, p);
 
             case "cast_rod":
                 if (Game1.player.CurrentTool is FishingRod rod && !rod.isFishing && !rod.isCasting)
@@ -196,5 +214,214 @@ public sealed class ActionExecutor
             ["emitted_events"] = Array.Empty<object>(),
             ["details"] = new Dictionary<string, object?>(),
         };
+    }
+
+    private static T? GetField<T>(object target, string fieldName)
+    {
+        var f = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        if (f == null) return default;
+        return f.GetValue(target) is T val ? val : default;
+    }
+
+    private static void SetField(object target, string fieldName, object value)
+    {
+        var f = target.GetType().GetField(fieldName, BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        f?.SetValue(target, value);
+    }
+
+    private static bool CheckExpectedMenu(IClickableMenu? menu, JsonElement p, out string err)
+    {
+        err = "";
+        if (menu == null)
+        {
+            err = "No active menu.";
+            return false;
+        }
+        if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("expected_menu", out var emEl))
+        {
+            string expected = emEl.GetString() ?? "";
+            string actual = menu.GetType().Name;
+            if (!string.IsNullOrEmpty(expected) && !string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase))
+            {
+                err = $"Stale menu: expected '{expected}', active is '{actual}'.";
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static Dictionary<string, object?> HandleMenuSelect(string actionId, string level, string actionType, JsonElement p)
+    {
+        var menu = Game1.activeClickableMenu;
+        if (!CheckExpectedMenu(menu, p, out string err))
+            return Result(actionId, false, level, actionType, 0, "STALE_MENU", err);
+        if (menu is not DialogueBox db || !GetField<bool>(db, "isQuestion"))
+            return Result(actionId, false, level, actionType, 0, "NOT_QUESTION_MENU", "Active menu is not a question dialogue.");
+        if (GetField<bool>(db, "transitioning") || GetField<int>(db, "safetyTimer") > 0)
+            return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "Dialogue is transitioning or in safety timer.");
+        var responses = GetField<Response[]>(db, "responses") ?? Array.Empty<Response>();
+        int idx = -1;
+        if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("choice_key", out var ckEl))
+        {
+            string key = ckEl.GetString() ?? "";
+            for (int i = 0; i < responses.Length; i++)
+            {
+                if (string.Equals(responses[i].responseKey, key, StringComparison.OrdinalIgnoreCase))
+                {
+                    idx = i;
+                    break;
+                }
+            }
+        }
+        else if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("index", out var iEl) && iEl.TryGetInt32(out int rawIdx))
+        {
+            idx = rawIdx;
+        }
+        if (idx < 0 || idx >= responses.Length)
+            return Result(actionId, false, level, actionType, 0, "INVALID_CHOICE", $"Choice index {idx} out of range (0..{responses.Length - 1}).");
+        if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("expected_choice_key", out var eckEl))
+        {
+            string expKey = eckEl.GetString() ?? "";
+            if (!string.IsNullOrEmpty(expKey) && !string.Equals(responses[idx].responseKey, expKey, StringComparison.OrdinalIgnoreCase))
+                return Result(actionId, false, level, actionType, 0, "CHOICE_MISMATCH", $"Choice key mismatch: expected '{expKey}', got '{responses[idx].responseKey}'.");
+        }
+        SetField(db, "selectedResponse", idx);
+        return Result(actionId, true, level, actionType, 1, null, $"selected index={idx} key={responses[idx].responseKey}");
+    }
+
+    private static Dictionary<string, object?> HandleMenuConfirm(string actionId, string level, string actionType, JsonElement p)
+    {
+        var menu = Game1.activeClickableMenu;
+        if (!CheckExpectedMenu(menu, p, out string err))
+            return Result(actionId, false, level, actionType, 0, "STALE_MENU", err);
+
+        if (menu is DialogueBox db)
+        {
+            if (GetField<bool>(db, "transitioning") || GetField<int>(db, "safetyTimer") > 0)
+                return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "Dialogue is transitioning or in safety timer.");
+            bool isQuestion = GetField<bool>(db, "isQuestion");
+            if (isQuestion)
+            {
+                if (GetField<int>(db, "questionFinishPauseTimer") > 0)
+                    return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "Question dialogue is paused.");
+                var responses = GetField<Response[]>(db, "responses") ?? Array.Empty<Response>();
+                int idx = GetField<int>(db, "selectedResponse");
+                if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("choice_key", out var ckEl))
+                {
+                    string want = ckEl.GetString() ?? "";
+                    idx = -1;
+                    for (int i = 0; i < responses.Length; i++)
+                    {
+                        if (string.Equals(responses[i].responseKey, want, StringComparison.OrdinalIgnoreCase))
+                        {
+                            idx = i;
+                            break;
+                        }
+                    }
+                    if (idx >= 0)
+                        SetField(db, "selectedResponse", idx);
+                }
+                else if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("index", out var iEl) && iEl.TryGetInt32(out int rawIdx))
+                {
+                    idx = rawIdx;
+                    if (idx >= 0 && idx < responses.Length)
+                        SetField(db, "selectedResponse", idx);
+                }
+                if (idx < 0 || idx >= responses.Length)
+                    return Result(actionId, false, level, actionType, 0, "NO_CHOICE_SELECTED", $"selectedResponse={idx} out of range.");
+                string chosenKey = responses[idx].responseKey ?? "";
+                if (p.ValueKind == JsonValueKind.Object && p.TryGetProperty("expected_choice_key", out var eckEl))
+                {
+                    string expKey = eckEl.GetString() ?? "";
+                    if (!string.IsNullOrEmpty(expKey) && !string.Equals(chosenKey, expKey, StringComparison.OrdinalIgnoreCase))
+                        return Result(actionId, false, level, actionType, 0, "CHOICE_MISMATCH", $"Expected '{expKey}', selected '{chosenKey}'.");
+                }
+                var ccs = GetField<List<ClickableComponent>>(db, "responseCC");
+                if (ccs != null && idx < ccs.Count && ccs[idx] != null && ccs[idx].bounds.Width > 0 && ccs[idx].bounds.Height > 0)
+                {
+                    var center = ccs[idx].bounds.Center;
+                    db.receiveLeftClick(center.X, center.Y, playSound: false);
+                    return Result(actionId, true, level, actionType, 1, null, $"confirmed question click idx={idx} key={chosenKey}");
+                }
+                var actKey = Game1.options?.actionButton?.Length > 0 ? Game1.options.actionButton[0].key : Microsoft.Xna.Framework.Input.Keys.E;
+                db.receiveKeyPress(actKey);
+                return Result(actionId, true, level, actionType, 1, null, $"confirmed question key={actKey} idx={idx} key={chosenKey}");
+            }
+            db.receiveLeftClick(db.xPositionOnScreen + db.width / 2, db.yPositionOnScreen + db.height / 2, playSound: false);
+            return Result(actionId, true, level, actionType, 1, null, "advanced dialogue");
+        }
+
+        if (menu is ShippingMenu sm)
+        {
+            if (GetField<bool>(sm, "outro"))
+                return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "Shipping menu already in outro.");
+            if (GetField<int>(sm, "introTimer") > 0)
+                return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "Shipping menu intro not finished.");
+            var okBtn = GetField<ClickableTextureComponent>(sm, "okButton");
+            if (okBtn == null)
+                return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "Shipping menu okButton unavailable.");
+            var c = okBtn.bounds.Center;
+            sm.receiveLeftClick(c.X, c.Y, playSound: false);
+            return Result(actionId, true, level, actionType, 1, null, "clicked ShippingMenu okButton");
+        }
+
+        if (menu is LevelUpMenu lum)
+        {
+            if (GetField<bool>(lum, "isProfessionChooser"))
+                return Result(actionId, false, level, actionType, 0, "PROFESSION_CHOICE_REQUIRED", "LevelUpMenu requires explicit profession choice.");
+            if (!GetField<bool>(lum, "isActive") || GetField<int>(lum, "timerBeforeStart") > 0)
+                return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "LevelUpMenu not ready.");
+            var okBtn = GetField<ClickableTextureComponent>(lum, "okButton");
+            if (okBtn == null)
+                return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "LevelUpMenu okButton unavailable.");
+            var c = okBtn.bounds.Center;
+            lum.receiveLeftClick(c.X, c.Y, playSound: false);
+            return Result(actionId, true, level, actionType, 1, null, "clicked LevelUpMenu okButton");
+        }
+
+        return Result(actionId, false, level, actionType, 0, "MENU_CONFIRM_UNSUPPORTED", $"menu_confirm unsupported for {menu!.GetType().Name}.");
+    }
+
+    private static Dictionary<string, object?> HandleMenuCancel(string actionId, string level, string actionType, JsonElement p)
+    {
+        var menu = Game1.activeClickableMenu;
+        if (!CheckExpectedMenu(menu, p, out string err))
+            return Result(actionId, false, level, actionType, 0, "STALE_MENU", err);
+
+        if (menu is SaveGameMenu or ShippingMenu or LevelUpMenu)
+            return Result(actionId, false, level, actionType, 0, "MENU_NOT_CLOSABLE", $"Cannot cancel {menu.GetType().Name}.");
+
+        if (menu is DialogueBox db && GetField<bool>(db, "isQuestion"))
+        {
+            if (GetField<bool>(db, "transitioning") || GetField<int>(db, "safetyTimer") > 0)
+                return Result(actionId, false, level, actionType, 0, "MENU_NOT_READY", "Dialogue is transitioning or in safety timer.");
+            var responses = GetField<Response[]>(db, "responses") ?? Array.Empty<Response>();
+            int noIdx = -1;
+            for (int i = 0; i < responses.Length; i++)
+            {
+                if (string.Equals(responses[i].responseKey, "No", StringComparison.OrdinalIgnoreCase))
+                {
+                    noIdx = i;
+                    break;
+                }
+            }
+            if (noIdx < 0)
+                return Result(actionId, false, level, actionType, 0, "NO_CANCEL_CHOICE", "Question dialogue has no 'No' response.");
+            SetField(db, "selectedResponse", noIdx);
+            var ccs = GetField<List<ClickableComponent>>(db, "responseCC");
+            if (ccs != null && noIdx < ccs.Count && ccs[noIdx] != null && ccs[noIdx].bounds.Width > 0 && ccs[noIdx].bounds.Height > 0)
+            {
+                var center = ccs[noIdx].bounds.Center;
+                db.receiveLeftClick(center.X, center.Y, playSound: false);
+                return Result(actionId, true, level, actionType, 1, null, $"cancelled dialogue via click idx={noIdx}");
+            }
+            db.receiveKeyPress(Microsoft.Xna.Framework.Input.Keys.Escape);
+            return Result(actionId, true, level, actionType, 1, null, "cancelled dialogue via Escape");
+        }
+
+        if (!menu!.readyToClose())
+            return Result(actionId, false, level, actionType, 0, "MENU_NOT_CLOSABLE", $"Menu {menu.GetType().Name} is not ready to close.");
+        menu.receiveKeyPress(Microsoft.Xna.Framework.Input.Keys.Escape);
+        return Result(actionId, true, level, actionType, 1, null, $"sent Escape to {menu.GetType().Name}");
     }
 }

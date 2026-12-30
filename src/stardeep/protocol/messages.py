@@ -34,6 +34,7 @@ class GameEvent(BaseModel):
 
     schema_version: str = PROTOCOL_VERSION
     event_id: str = Field(default_factory=lambda: uuid4().hex[:10])
+    seq: int = 0
     event_type: str
     tick: int = 0
     timestamp: float = Field(default_factory=time.time)

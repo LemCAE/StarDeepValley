@@ -25,6 +25,15 @@ FORBIDDEN_AGENT_ACTIONS = frozenset({
     "reset",
     "load_scenario",
     "set_run_mode",
+    "advance_to_next_day",
+    "new_game",
+    "load_save",
+    "snapshot_save",
+    "lock_admin",
+    "open_bobber_calibration",
+    "probe_seed_shop",
+    "dump_game_data",
+    "set_fishing_hold_override",
 })
 
 

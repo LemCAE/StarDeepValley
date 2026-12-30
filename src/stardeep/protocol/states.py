@@ -90,6 +90,8 @@ class PlayerState(BaseModel):
     water_left: int | None = None
     is_moving: bool = False
     can_move: bool = True
+    is_in_bed: bool = False
+    passed_out: bool = False
     skills: SkillLevels = Field(default_factory=SkillLevels)
     inventory: list[ItemStack] = Field(default_factory=list)
     equipment: dict[str, str | None] = Field(default_factory=dict)
@@ -132,6 +134,12 @@ class MapState(BaseModel):
     passable_grid: list[list[int]] = Field(default_factory=list)  # 1=walkable, 0=blocked
     refill_tiles: list[tuple[int, int]] = Field(default_factory=list)
     interactables: list[InteractableObject] = Field(default_factory=list)
+    doors: list[dict[str, Any]] = Field(default_factory=list)
+    warps: list[dict[str, Any]] = Field(default_factory=list)
+    is_farm_house: bool = False
+    bed_spot: tuple[int, int] | None = None
+    bed_tiles: list[tuple[int, int]] = Field(default_factory=list)
+    bed_bounds: list[int] = Field(default_factory=list)
 
 
 class NpcState(BaseModel):
@@ -196,6 +204,7 @@ class FarmState(BaseModel):
     machines: list[MachineState] = Field(default_factory=list)
     buildings: list[BuildingState] = Field(default_factory=list)
     shipping_bin_value: int = 0
+    shipping_bin_items: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class FishingState(BaseModel):
@@ -252,11 +261,31 @@ class MenuState(BaseModel):
 
     active_menu: str | None = None
     is_dialogue: bool = False
+    is_question: bool = False
     is_shop: bool = False
     is_title_screen: bool = False
     is_shipping_screen: bool = False
+    is_level_up: bool = False
+    is_save_menu: bool = False
+    dialogue_text: str = ""
+    selected_response: int = -1
+    transitioning: bool = False
+    safety_timer: int = 0
+    question_finish_pause_timer: int = 0
     choices: list[str] = Field(default_factory=list)
+    choice_keys: list[str] = Field(default_factory=list)
     shop_items: list[dict[str, Any]] = Field(default_factory=list)
+    shipping_intro_done: bool = False
+    shipping_intro_timer: int = 0
+    shipping_outro: bool = False
+    shipping_saved_yet: bool = False
+    shipping_totals: list[int] = Field(default_factory=list)
+    shipping_items: list[dict[str, Any]] = Field(default_factory=list)
+    level_up_is_active: bool = False
+    level_up_profession_chooser: bool = False
+    level_up_timer: int = 0
+    save_complete_pause: int = 0
+    save_quit: bool = False
 
 
 class QuestState(BaseModel):
@@ -340,6 +369,33 @@ class GameState(BaseModel):
             data["quests"] = [q.model_copy(deep=True) for q in self.quests]
             return GameState(**data)
         return GameState(**data)
+
+
+def parse_wire_state(raw: dict[str, Any]) -> GameState:
+    """Validate live bridge state without silently filling missing critical fields."""
+    if not isinstance(raw, dict):
+        raise ValueError("Wire state must be a dict")
+    if "tick" not in raw:
+        raise ValueError("Missing required field: tick")
+    meta = raw.get("metadata")
+    if not isinstance(meta, dict) or "world_ready" not in meta:
+        raise ValueError("Missing required field: metadata.world_ready")
+    if meta["world_ready"]:
+        player = raw.get("player")
+        if not isinstance(player, dict):
+            raise ValueError("Missing required object: player")
+        for key in ("name", "location", "money", "stamina", "max_stamina", "tile_x", "tile_y", "facing", "can_move"):
+            if key not in player or player[key] is None:
+                raise ValueError(f"Missing required field: player.{key}")
+        time_obj = raw.get("time")
+        if not isinstance(time_obj, dict):
+            raise ValueError("Missing required object: time")
+        for key in ("year", "season", "day_of_month", "days_played", "time_of_day", "weather"):
+            if key not in time_obj or time_obj[key] is None:
+                raise ValueError(f"Missing required field: time.{key}")
+        if not isinstance(raw.get("menu"), dict):
+            raise ValueError("Missing required object: menu")
+    return GameState.model_validate(raw)
 
 
 def sanitize_dict_for_agent(raw: dict[str, Any]) -> dict[str, Any]:
