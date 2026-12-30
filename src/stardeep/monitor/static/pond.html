@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StarDeep Valley · 池塘边的种植决策</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf5f2;color:#133d44;font:15px/1.55 Bahnschrift,"Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1330px;padding:20px 4vw;margin:auto}
+header,nav,.row,.tools{display:flex;gap:9px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+header{padding-bottom:12px;border-bottom:2px solid}header b{font-size:21px}h1{font-size:clamp(23px,3vw,33px);margin:16px 0 5px}h2{font-size:18px;margin:0}
+nav{margin:16px 0}button,select{font:inherit;color:inherit;background:white;border:1px solid #abc4bf;border-radius:5px;padding:6px 12px;min-height:38px;cursor:pointer}
+button:hover,tbody button:hover{background:#e2f1ec;color:#123f3c}
+:focus-visible{outline:3px solid #c55919;outline-offset:2px}button[aria-pressed=true]{background:#0b6658;color:white;border-color:#0b6658}
+.grid{display:grid;grid-template-columns:1.08fr 1fr;gap:22px}
+section{min-width:0;background:white;border-radius:9px;padding:20px}
+p,footer{color:#46686e;margin:6px 0}footer{font-size:13px;margin-top:15px}
+svg{display:block;width:100%;margin:12px auto}text{font-size:12px;fill:#244e55;text-anchor:middle}
+#timeline{margin-top:10px;display:flex;flex-wrap:wrap;gap:5px}
+#timeline button{padding:6px 8px;font-size:14px}
+#decision{margin-top:14px;font-size:17px;font-weight:600}#delta{color:#a74514}
+table{width:100%;border-collapse:collapse;margin:9px 0}
+td,th{padding:7px 4px;text-align:right;border-bottom:1px solid #d4e1de;white-space:nowrap}
+th{font-weight:500;font-size:13px;color:#48686b}td:first-child,th:first-child{text-align:left}
+td button{font-size:14px;padding:1px 6px;min-height:28px;text-align:left;border:none;background:transparent;color:inherit}
+tr.picked{background:#0b6658;color:white}tr.focus{outline:2px solid #ce671f;outline-offset:-2px}
+tr.dim{color:#657877}#action{padding-top:2px}#resources{font-size:16px}#alt{margin:13px 0;min-height:50px}
+#actual{margin-top:20px}#actual table{margin:3px 0}#actual td{padding-block:5px}
+@media(max-width:990px){.grid{grid-template-columns:1fr}main{max-width:740px}}
+@media(max-width:520px){main{padding:12px}section{padding:12px}header b{font-size:17px}.tools{gap:4px}
+button,select{padding:5px 7px;font-size:14px}td,td button{font-size:13px;padding:3px 2px}th{font-size:12px}#timeline button{font-size:13px}#resources{font-size:14px}}
+</style>
+<main>
+<header><b>StarDeep Valley</b><span>K11　真机决策回看</span></header>
+<h1>池塘边，先补水还是先下种？</h1>
+<p>切换同一布局的两种目标，查看冻结网络如何分配时间、体力和水。每种目标都由四种策略分别在真机执行。</p>
+<nav>
+<div class="tools"><button id="prev" aria-label="上一组">‹</button><select id="layout" aria-label="布局"></select><button id="next" aria-label="下一组">›</button><button id="miss">下次错选</button></div>
+<div class="tools"><button id="area">尽量多种</button><button id="money">预期净收益最高</button></div>
+</nav>
+<div class="grid">
+<section>
+<div class="row"><h2 id="title"></h2><span id="initial"></span></div>
+<svg id="map" viewBox="0 0 558 340" role="img" aria-label="作物地块、真实行走路线和补水位置"></svg>
+<p>圆点是本步起点，橙线沿格子右下角标出实测路线，深绿为已完成地块。作物标注单株预计净收益，站位在目标南侧。</p>
+<div id="timeline"></div>
+<div id="decision"></div><p id="resources"></p>
+</section>
+<section>
+<h2 id="action">这一步有哪些选择？</h2>
+<table><thead><tr><th>下一项</th><th>耗时</th><th>模型权重</th><th id="best"></th></tr></thead><tbody id="options"></tbody></table>
+<p id="alt" aria-live="polite"></p>
+<p>深绿是实测选择。点选其他候选可查看如果先做它，再按最优路线继续，从现在起还能得到多少。权重由网络分数归一化，只表示选择偏好。</p>
+<div id="actual"><h2>同布局的真机结果</h2>
+<table><thead><tr><th>策略</th><th>完成</th><th>补水</th><th>耗时</th><th>估值</th></tr></thead><tbody id="runs"></tbody></table></div>
+</section>
+</div>
+<footer>数据来自 K11a 共 192 次隔离真机任务。时间单位为逻辑步，种植估值假设此后持续照料，按春季基础售价扣种价计算，尚未实际收获。反事实结果来自 K10 耗时模型与穷举，只覆盖这片实验田和指定的补水点。</footer>
+</main>
+<script>
+const data=/*K11*/null
+const $=id=>document.getElementById(id)
+const cases=data.cases, names=["防风草","土豆","羽衣甘蓝","花椰菜"]
+const labels={rate:"价值耗时比",two:"两步搜索",goal_11:"条件网络",exact:"穷举"}
+const letter=j=>"ABCDEF水"[j]
+let index=22,goal=0,step=0,focusJob=-1
+const current=()=>cases[index].runs[goal].goal_11
+const label=j=>j===6?"补水":letter(j)+" "+names[cases[index].crops[j]]
+const value=n=>goal?n+" G":(n/40)+" 格"
+const X=x=>31+(x-62)*62,Y=y=>28+(y-27)*56
+const point=([x,y])=>X(x)+","+Y(y)
+function rect(x,y,color,stroke="none"){
+ return '<rect x="'+(X(x)-29)+'" y="'+(Y(y)-26)+'" width="58" height="52" rx="5" fill="'+color+'" stroke="'+stroke+'" stroke-width="2.5"/>'
+}
+function text(x,y,s,dy=4,color="#244e55"){
+ return '<text x="'+X(x)+'" y="'+(Y(y)+dy)+'" style="fill:'+color+'">'+s+'</text>'
+}
+function diagram(b,r,d){
+ let svg=""
+ for(let x=62;x<=70;x++)for(let y=27;y<=32;y++){
+  const rock=b.rocks&&x===65&&y>=29&&y<=31
+  const water=x===70&&y>=28
+  svg+=rect(x,y,rock?"#7d9195":water?"#aadbf0":"#e6efeb")
+  if(rock)svg+=text(x,y,"石",4,"white")
+  if(water)svg+=text(x,y,y===30?"补水":"≈")
+ }
+ b.sites.forEach(([x,y],j)=>{
+  const done=r.path.slice(0,step).includes(j),k=b.crops[j]
+  const color=done?"white":"#16423b"
+  svg+=rect(x,y-1,done?"#0b6658":"#c7e7cf",j===focusJob?"#ce671f":"none")
+   +text(x,y-1,letter(j),-11,color)+text(x,y-1,names[k],5,color)+text(x,y-1,data.margin[k]+" G",20,color)
+ })
+ if(focusJob===6)svg+=rect(70,30,"none","#ce671f")
+ const line=d.line
+ const path=line.map(point).join(" ")
+ const end=line.at(-1)
+ svg+='<g transform="translate(24,23)"><polyline points="'+path+'" fill="none" stroke="white" stroke-width="5"/>'
+ svg+='<polyline points="'+path+'" fill="none" stroke="#ce671f" stroke-width="3.5" stroke-linejoin="round"/>'
+ svg+='<circle cx="'+X(line[0][0])+'" cy="'+Y(line[0][1])+'" r="5" fill="#123f56" stroke="white" stroke-width="1.5"/>'
+ svg+='<circle cx="'+X(end[0])+'" cy="'+Y(end[1])+'" r="6" stroke="#ce671f" fill="none" stroke-width="2.5"/></g>'
+ $("map").innerHTML=svg
+}
+function inspect(j){
+ focusJob=j
+ const r=current(),d=r.steps[step],v=d.choices.find(x=>x.job===j)
+ const best=Math.max(...d.choices.map(x=>x.best))
+ const loss=best-v.best
+ $("alt").textContent="先做"+label(j)+"，此后按最优路线可得 "+value(v.best)+(loss?"，比当前最优方案少 "+value(loss)+"。":"，已达到当前最优上限。")
+ Array.from($("options").rows).forEach((row,k)=>row.classList.toggle("focus",d.choices[k].job===j&&j!==d.job))
+ diagram(cases[index],r,d)
+}
+function render(){
+ const b=cases[index],r=current(),d=r.steps[step]
+ $("layout").value=index
+ $("area").setAttribute("aria-pressed",goal===0)
+ $("money").setAttribute("aria-pressed",goal===1)
+ $("title").textContent="第 "+(index+1)+" 组 · "+(b.rocks?"石障":"空地")
+ $("initial").textContent="初始 "+b.ticks+" 步 · 体力可种 "+b.cap+" 格"
+ $("decision").textContent="第 "+(step+1)+" 步选择 "+label(d.job)+"，用时 "+d.dt+" 个逻辑步"
+ $("resources").textContent="决策前剩余 "+d.time+" 步，可用体力 "+d.cap*4+" 点，壶中有 "+d.water+" 份水"
+ $("timeline").replaceChildren()
+ r.steps.forEach((s,i)=>{
+  const btn=document.createElement("button")
+  btn.textContent=(i+1)+" · "+label(s.job)
+  btn.setAttribute("aria-pressed",i===step)
+  btn.onclick=()=>{step=i;render();$("timeline").children[i].focus()}
+  $("timeline").append(btn)
+ })
+ $("best").textContent=goal?"最优续做估值":"最多可种"
+ $("options").innerHTML=d.choices.map(v=>'<tr class="'+(d.job===v.job?"picked":"")+'"><td><button>'+label(v.job)+'</button></td><td>'+v.cost+'</td><td>'+(100*v.prob).toFixed(1)+'%</td><td>'+value(v.best)+'</td></tr>').join("")
+ Array.from($("options").rows).forEach((row,k)=>row.onclick=()=>inspect(d.choices[k].job))
+ $("runs").innerHTML=Object.entries(b.runs[goal]).map(([m,v])=>'<tr class="'+(m==="goal_11"?"picked":"")+'"><td>'+labels[m]+'</td><td>'+v.count+' 格</td><td>'+(v.proactive?"提前":v.refill?"空壶":"无")+'</td><td>'+v.ticks+'</td><td>'+v.profit+' G</td></tr>').join("")
+ inspect(d.job)
+}
+function show(i,a){index=(i+cases.length)%cases.length;goal=a;step=0;render()}
+$("layout").innerHTML=cases.map((_,i)=>'<option value="'+i+'">布局 '+(i+1)+' / '+cases.length+'</option>').join("")
+$("layout").onchange=()=>show(+$("layout").value,goal)
+$("prev").onclick=()=>show(index-1,goal)
+$("next").onclick=()=>show(index+1,goal)
+$("area").onclick=()=>show(index,0)
+$("money").onclick=()=>show(index,1)
+$("miss").onclick=()=>{
+ for(let offset=1;offset<=cases.length;offset++){
+  const i=(index+offset)%cases.length
+  const n=cases[i].runs[goal].goal_11.steps.findIndex(s=>s.choices.find(v=>v.job===s.job).best<Math.max(...s.choices.map(x=>x.best)))
+  if(n>=0){index=i;step=n;render();return}
+ }
+}
+render()
+</script>
+</html>
