@@ -205,10 +205,10 @@ def bfs_next_dir_mem(
 def _tool_for_debris(name: str, object_id: str) -> tuple[str | None, int, float]:
     """Return (tool_keyword, swing_ticks, min_stamina) for Farm debris, or (None, 0, 0).
 
-    Verified SDV 1.6 IDs:
-      - (O)343, (O)450: Stone -> Pickaxe
-      - (O)294, (O)295: Twig  -> Axe
-      - Weeds / Fiber         -> Scythe (0 stamina)
+    Verified SDV 1.6 IDs & live bridge behavior (C01b_diag_20261231_021006):
+      - (O)343, (O)450: Stone -> Pickaxe (2 stam)
+      - (O)294, (O)295: Twig  -> Axe (2 stam)
+      - Weeds / Fiber         -> Scythe via pressUseToolButton fails to cut; Axe/Hoe succeed (2 stam)
     """
     nl = (name or "").lower()
     ol = (object_id or "").lower()
@@ -219,6 +219,36 @@ def _tool_for_debris(name: str, object_id: str) -> tuple[str | None, int, float]
     if "weed" in nl or "fiber" in nl:
         return "scythe", 24, 0.0
     return None, 0, 0.0
+
+
+def _find_tool_slot(state: GameState, tool_kw: str) -> int | None:
+    """Find inventory slot for tool_kw without confusing 'axe' with 'pickaxe'."""
+    for item in state.player.inventory:
+        nl = item.name.lower()
+        il = item.item_id.lower()
+        if tool_kw in nl or tool_kw in il:
+            if tool_kw == "axe" and "pickaxe" in (nl + il):
+                continue
+            return item.slot
+    return None
+
+
+def count_front_yard_debris(state: GameState, *, extended: bool = True) -> int | None:
+    """Count clearable Stone/Twig/Weeds in the front-yard patch. Returns None off-Farm."""
+    if state.player.location != "Farm" or not state.farm or not state.farm.farmhouse_entry or not state.map:
+        return None
+    hx, hy = state.farm.farmhouse_entry
+    x_min = hx - (3 if extended else 2)
+    x_max = hx + (5 if extended else 4)
+    y_min = hy + (2 if extended else 3)
+    y_max = hy + (6 if extended else 5)
+    crops = {(c.tile_x, c.tile_y) for c in state.farm.crops}
+    return sum(
+        1 for o in state.map.interactables
+        if x_min <= o.tile_x <= x_max and y_min <= o.tile_y <= y_max
+        and (o.tile_x, o.tile_y) not in crops
+        and _tool_for_debris(o.name, o.object_id)[0] is not None
+    )
 
 
 def clear_blocking_debris_ahead(
@@ -232,22 +262,24 @@ def clear_blocking_debris_ahead(
     direction: int,
     *,
     scope: ObservationScope = ObservationScope.FARMING,
+    axe_for_weeds: bool = True,
 ) -> tuple[GameState, bool]:
-    """Legally clear one Stone/Twig/Weeds directly ahead on Farm using Pickaxe/Axe/Scythe."""
+    """Legally clear one Stone/Twig/Weeds directly ahead on Farm using Pickaxe/Axe. Never hits crops."""
     if state.player.location != "Farm" or not state.map:
         return state, False
     ddx, ddy, _ = _DIRS[direction]
     tx, ty = state.player.tile_x + ddx, state.player.tile_y + ddy
+    if state.farm and any((c.tile_x, c.tile_y) == (tx, ty) for c in state.farm.crops):
+        return state, False
     obj = next((o for o in state.map.interactables if o.tile_x == tx and o.tile_y == ty), None)
     if obj is None:
         return state, False
     tool_kw, swing_ticks, min_stam = _tool_for_debris(obj.name, obj.object_id)
+    if axe_for_weeds and tool_kw == "scythe" and ("weed" in obj.name.lower() or "fiber" in obj.name.lower()):
+        tool_kw, swing_ticks, min_stam = "axe", 30, 22.0
     if tool_kw is None or state.player.stamina < min_stam:
         return state, False
-    slot = next(
-        (i.slot for i in state.player.inventory if tool_kw in i.name.lower() or tool_kw in i.item_id.lower()),
-        None,
-    )
+    slot = _find_tool_slot(state, tool_kw)
     if slot is None:
         return state, False
     if state.player.current_tool_index != slot:
@@ -298,6 +330,7 @@ def clear_front_yard_band(
     *,
     max_clears: int = 8,
     scope: ObservationScope = ObservationScope.FARMING,
+    extended: bool = False,
 ) -> int:
     """Proactively clear Stone/Twig/Weeds in the front-yard row & stance lane before Day 1 planting."""
     st = client.get_state_strict(scope)
@@ -305,28 +338,61 @@ def clear_front_yard_band(
         return 0
     hx, hy = st.farm.farmhouse_entry
     cleared = 0
-    # Focus on a compact front-yard box: x in [hx-2, hx+4], y in [hy+3, hy+5] (rows 18..20).
-    targets = sorted(
-        (
-            o for o in st.map.interactables
-            if hx - 2 <= o.tile_x <= hx + 4 and hy + 3 <= o.tile_y <= hy + 5
-            and _tool_for_debris(o.name, o.object_id)[0] is not None
-        ),
-        key=lambda o: (o.tile_y, abs(o.tile_x - hx)),
-    )
+    x_min = hx - (3 if extended else 2)
+    x_max = hx + (5 if extended else 4)
+    y_min = hy + (2 if extended else 3)
+    y_max = hy + (6 if extended else 5)
+    crops = {(c.tile_x, c.tile_y) for c in st.farm.crops}
+    # Dynamic greedy nearest-neighbor clearing (reference: GameActions.Clearing.cs):
+    # after each clear, pick the closest remaining debris by Manhattan distance from the farmer.
+    remaining = [
+        o for o in st.map.interactables
+        if x_min <= o.tile_x <= x_max
+        and y_min <= o.tile_y <= y_max
+        and (o.tile_x, o.tile_y) not in crops
+        and _tool_for_debris(o.name, o.object_id)[0] is not None
+    ]
+    tried: set[tuple[int, int]] = set()
     ep = f"yard_clear_d{day}"
-    for obj in targets[:max_clears]:
+    for _ in range(max_clears + 6):
+        if cleared >= max_clears:
+            break
         st = client.get_state_strict(scope)
         if st.player.stamina < 30.0:
             break
-        # Approach from north (y-1) first (open y=17 highway!), then west/east/south.
-        for d_from, (ax, ay) in ((2, (obj.tile_x, obj.tile_y - 1)), (1, (obj.tile_x - 1, obj.tile_y)), (3, (obj.tile_x + 1, obj.tile_y)), (0, (obj.tile_x, obj.tile_y + 1))):
+        live_set = {(o.tile_x, o.tile_y) for o in st.map.interactables} if st.map else set()
+        crop_set = {(c.tile_x, c.tile_y) for c in st.farm.crops} if st.farm else set()
+        px, py = st.player.tile_x, st.player.tile_y
+        pool = [
+            o for o in remaining
+            if (o.tile_x, o.tile_y) in live_set
+            and (o.tile_x, o.tile_y) not in crop_set
+            and (o.tile_x, o.tile_y) not in tried
+        ]
+        if not pool:
+            break
+        pool.sort(key=lambda o: (abs(o.tile_x - px) + abs(o.tile_y - py), o.tile_y, o.tile_x))
+        obj = pool[0]
+        tried.add((obj.tile_x, obj.tile_y))
+        approaches = sorted(
+            (
+                (2, (obj.tile_x, obj.tile_y - 1), 0),
+                (1, (obj.tile_x - 1, obj.tile_y), 1),
+                (3, (obj.tile_x + 1, obj.tile_y), 2),
+                (0, (obj.tile_x, obj.tile_y + 1), 3),
+            ),
+            key=lambda item: (abs(item[1][0] - px) + abs(item[1][1] - py), item[2]),
+        )
+        for d_from, (ax, ay), _ in approaches:
             in_b, ok_p = nav.is_passable(st, ax, ay)
             if not (in_b and ok_p):
                 continue
             st, ok_w = walk_to_tile(client, journal, nav, run_id, ep, day, (ax, ay), tol_px=6.0, max_steps=40)
             if ok_w:
-                st, did = clear_blocking_debris_ahead(client, journal, nav, run_id, ep, day, st, d_from, scope=scope)
+                st, did = clear_blocking_debris_ahead(
+                    client, journal, nav, run_id, ep, day, st, d_from, scope=scope,
+                    axe_for_weeds=True,
+                )
                 if did:
                     cleared += 1
                 break
@@ -394,35 +460,39 @@ def discover_clear_plots(state: GameState, count: int = 3) -> list[tuple[int, in
             return False
         return True
 
-    # Prefer tiles close to the farmhouse stairs (hx, hy+2), favoring the open y<=hy+3 lane over y>=hy+5 debris.
-    ax, ay = hx, hy + 2
+    # Canonical neat rectangular starter garden right below the farmhouse porch lane (y = hy+2 stays open).
+    # Core 5x3 = 15 tiles: x in [hx-2..hx+2], y in [hy+3..hy+5].
+    # Expanded 8x4 = 32 tiles: x in [hx-3..hx+4], y in [hy+3..hy+6].
+    for box_x0, box_x1, box_y0, box_y1 in (
+        (hx - 2, hx + 2, hy + 3, hy + 5),
+        (hx - 3, hx + 4, hy + 3, hy + 6),
+    ):
+        neat: list[tuple[int, int]] = []
+        for y in range(box_y0, box_y1 + 1):
+            xs = range(box_x0, box_x1 + 1) if (y - box_y0) % 2 == 0 else range(box_x1, box_x0 - 1, -1)
+            for x in xs:
+                if _is_candidate(x, y):
+                    neat.append((x, y))
+        if neat:
+            return neat[:count]
+
+    # Fallback: closest individual clear tiles near the porch (never wander far across the farm).
+    ax, ay = hx, hy + 3
+
     def _plot_score(x: int, y: int) -> int:
         open_n = 0
         for ddx, ddy, _ in _DIRS:
             u2, v2 = (x + ddx) - m.origin_x, (y + 1 + ddy) - m.origin_y
             if 0 <= u2 < m.width and 0 <= v2 < m.height and m.passable_grid[v2][u2]:
                 open_n += 1
-        row_pen = max(0, y - (hy + 3)) * 5
-        pocket_pen = 6 if open_n < 3 else 0
+        row_pen = max(0, y - (hy + 5)) * 5
+        pocket_pen = 30 if open_n < 2 else (6 if open_n < 3 else 0)
         tilled_bonus = -10 if (x, y) in f.tilled_tiles else 0
         return abs(x - ax) + abs(y - ay) + row_pen + pocket_pen + tilled_bonus
 
-    best_row: list[tuple[int, int]] = []
-    best_dist = 10**9
-    for y in range(m.origin_y, m.origin_y + m.height - 1):
-        for x in range(m.origin_x, m.origin_x + m.width - count + 1):
-            row = [(x + i, y) for i in range(count)]
-            if all(_is_candidate(tx, ty) for tx, ty in row):
-                dist = _plot_score(x, y)
-                if dist < best_dist:
-                    best_dist = dist
-                    best_row = row
-    if best_row:
-        return best_row
-    # Fallback: closest individual clear tiles to farmhouse stairs
     singles = []
-    for y in range(m.origin_y, m.origin_y + m.height - 1):
-        for x in range(m.origin_x, m.origin_x + m.width):
+    for y in range(max(m.origin_y, hy + 3), min(m.origin_y + m.height - 1, hy + 10)):
+        for x in range(max(m.origin_x, hx - 8), min(m.origin_x + m.width, hx + 9)):
             if _is_candidate(x, y):
                 singles.append((_plot_score(x, y), (x, y)))
     singles.sort(key=lambda item: item[0])
@@ -473,8 +543,12 @@ def walk_to_tile(
             step = bfs_next_dir_mem(state, {target_tile}, nav, allow_goal_blocked=True)
             if step is not None:
                 d, n = step
-                dist_px = abs(dx) + abs(dy)
-                ticks = min(12, max(2, int(round(min(64.0 * n, dist_px) / 5.28)))) if dist_px > 96 else min(6, max(1, int(round(dist_px / 5.28))))
+                ddx, ddy, _ = _DIRS[d]
+                # Measure exact distance to the A* turn tile center so ticks never overshoot a 1-tile corner!
+                turn_px = 64.0 * (pos[0] + ddx * n)
+                turn_py = 64.0 * (pos[1] + ddy * n) + 16.0
+                axis_err = abs(turn_px - state.player.x) if d in (1, 3) else abs(turn_py - state.player.y)
+                ticks = min(12, max(1, int(round(axis_err / 5.28))))
             else:
                 if abs(dx) >= abs(dy):
                     d, ticks = (1 if dx > 0 else 3), min(6, max(1, int(round(abs(dx) / 5.28))))
@@ -527,6 +601,21 @@ def walk_to_tile(
                 nav.mark_blocked_edge(expected_loc, before_tile, (before_tile[0] + ddx, before_tile[1] + ddy))
                 nudge = nav.pick_clear_sidestep(state, d)
                 if nudge is None:
+                    # Try clearing any adjacent Farm debris to escape a dead-end pocket before giving up.
+                    escaped = False
+                    if expected_loc == "Farm":
+                        for alt_d in ((d + 2) % 4, (d + 1) % 4, (d + 3) % 4):
+                            state, cleared_alt = clear_blocking_debris_ahead(
+                                client, journal, nav, run_id, episode, day, state, alt_d, scope=scope
+                            )
+                            if cleared_alt:
+                                escaped = True
+                                break
+                    if escaped:
+                        stalls = 0
+                        recent_tiles.clear()
+                        last_px = (state.player.x, state.player.y)
+                        continue
                     return state, False
                 state, _, _ = _submit_and_step(
                     client,

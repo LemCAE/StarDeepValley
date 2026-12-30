@@ -37,6 +37,7 @@ def _move_and_step(
     *,
     scope: ObservationScope,
     fast_event_step: bool = True,
+    suppress_draw: bool = True,
 ) -> GameState:
     """Execute one move action; uses C# step_until_event when available for ~10x faster travel."""
     fn = getattr(client, "step_until_event", None)
@@ -51,7 +52,7 @@ def _move_and_step(
             stop_on=["location_changed", "fade_to_black", "event_up", "menu_open", "stalled"],
             scope=scope,
             include_state=True,
-            suppress_draw=True,
+            suppress_draw=suppress_draw,
         )
         after = ev["state"]
         journal.append_action({
@@ -145,7 +146,9 @@ def walk_toward_coarse(
             step = bfs_next_dir_mem(st, {goal_tile}, nav, allow_goal_blocked=True)
             if step is not None:
                 d, n = step
-                ticks = _single_step_ticks(st.player.x, st.player.y, gx, gy, d, n)
+                ddx, ddy, _ = ((0, -1, 0), (1, 0, 1), (0, 1, 2), (-1, 0, 3))[d]
+                turn_x, turn_y = pos[0] + ddx * n, pos[1] + ddy * n
+                ticks = _single_step_ticks(st.player.x, st.player.y, turn_x, turn_y, d, n)
             else:
                 d, ticks = ((1 if dx > 0 else 3) if abs(dx) >= abs(dy) else (2 if dy > 0 else 0)), 6
         else:
@@ -155,7 +158,9 @@ def walk_toward_coarse(
                 step = bfs_next_dir_mem(st, {(tx, ty)}, nav, allow_goal_blocked=True)
                 if step is not None:
                     d, n = step
-                    ticks = _single_step_ticks(st.player.x, st.player.y, tx, ty, d, n)
+                    ddx, ddy, _ = ((0, -1, 0), (1, 0, 1), (0, 1, 2), (-1, 0, 3))[d]
+                    turn_x, turn_y = pos[0] + ddx * n, pos[1] + ddy * n
+                    ticks = _single_step_ticks(st.player.x, st.player.y, turn_x, turn_y, d, n)
                 else:
                     d, ticks = ((1 if dx > 0 else 3) if abs(dx) >= abs(dy) else (2 if dy > 0 else 0)), 8
             else:
@@ -200,7 +205,7 @@ def walk_toward_coarse(
                 st = _move_and_step(client, journal, run_id, episode, day, alt, 10, scope=scope)
                 stalls = 0
                 replans += 1
-                if replans >= 10:
+                if replans >= 18:
                     return st, False
         else:
             stalls = 0

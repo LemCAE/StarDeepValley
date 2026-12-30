@@ -91,6 +91,14 @@ public sealed class RunModeController
             _harmony = new Harmony(harmonyId);
             var updateMethod = AccessTools.Method(typeof(Game1), "_update", new[] { typeof(GameTime) });
             var drawMethod = AccessTools.Method(typeof(Game1), "_draw", new[] { typeof(GameTime), typeof(Microsoft.Xna.Framework.Graphics.RenderTarget2D) });
+            var controlInput = AccessTools.Method(typeof(Game1), "UpdateControlInput", new[] { typeof(GameTime) });
+            if (controlInput != null)
+            {
+                _harmony.Patch(
+                    controlInput,
+                    prefix: new HarmonyMethod(typeof(RunModeController), nameof(UpdateControlInputPrefix))
+                );
+            }
 
             if (updateMethod != null)
             {
@@ -461,6 +469,12 @@ public sealed class RunModeController
             ["loop_ms"] = Math.Round(loopMs, 2),
             ["sup_ms"] = Math.Round(supMs, 2),
         };
+    }
+
+    private static bool UpdateControlInputPrefix()
+    {
+        if (_actionExecutor == null) return true;
+        return !_actionExecutor.ApplyMoveInputForTick();
     }
 
     private static void UpdatePostfix(Game1 __instance, GameTime gameTime)

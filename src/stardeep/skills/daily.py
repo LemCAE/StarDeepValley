@@ -302,8 +302,8 @@ def _bed_approach_step(
             return (1 if dx >= 0 else 3), 1
         return (2 if dy >= 0 else 0), 1
 
-    # Entering: navigate toward bed_spot (or any bed tile if bed_spot missing),
-    # and once on a bed tile keep steering toward the bed_spot pixel center.
+    # Entering: align to the bed_spot row (e.g. y=9) BEFORE reaching the bed column
+    # so the farmer walks straight into bed instead of rubbing along the footboard.
     bx, by = m.bed_spot if m.bed_spot is not None else next(iter(bed_tiles))
     target_px = 64.0 * bx
     target_py = 64.0 * by
@@ -318,6 +318,23 @@ def _bed_approach_step(
             ticks = min(6, max(1, int(abs(dy) / 5.28))) if abs(dy) > 16 else 1
             return (2 if dy > 0 else 0), ticks
         return None
+    # When directly to the side of the bed along an unobstructed row segment,
+    # step onto row `by` first so we walk straight in rather than rubbing the footboard.
+    min_bx = min(t[0] for t in bed_tiles)
+    max_bx = max(t[0] for t in bed_tiles)
+    if pos[1] != by and (pos[0] < min_bx or pos[0] > max_bx):
+        lo_x = pos[0] if pos[0] < min_bx else max_bx + 1
+        hi_x = (min_bx - 1) if pos[0] < min_bx else pos[0]
+        row_clear = all(
+            0 <= x - m.origin_x < m.width
+            and 0 <= by - m.origin_y < m.height
+            and bool(m.passable_grid[by - m.origin_y][x - m.origin_x])
+            for x in range(lo_x, hi_x + 1)
+        )
+        if row_clear:
+            row_step = bfs_next_dir(state, {(pos[0], by)}, allow_goal_blocked=False)
+            if row_step is not None:
+                return row_step
     return bfs_next_dir(state, {(bx, by)} | bed_tiles, allow_goal_blocked=True)
 
 
@@ -401,7 +418,7 @@ class SleepCancelSkill:
                 continue
             d, n = step
             dist = min(abs(state.player.tile_x - bx) + abs(state.player.tile_y - by) for bx, by in bed_tiles)
-            ticks = 1 if dist <= 2 else min(12, max(1, 6 * n))
+            ticks = min(4, max(1, int(round(64.0 / 5.28 / 3)))) if dist <= 1 else min(12, max(2, 6 * n))
             state, _, _ = _submit_and_step(
                 client, AgentAction(action_type="move", params={"direction": d}, repeat_ticks=ticks),
                 self.journal, run_id=self.run_id, episode=episode, day=day, scope=scope,
@@ -552,7 +569,7 @@ class SleepNightSkill:
                 continue
             d, n = step
             dist = min(abs(state.player.tile_x - bx) + abs(state.player.tile_y - by) for bx, by in bed_tiles)
-            ticks = 1 if dist <= 2 else min(12, max(1, 6 * n))
+            ticks = min(4, max(1, int(round(64.0 / 5.28 / 3)))) if dist <= 1 else min(12, max(2, 6 * n))
             state, _, _ = _submit_and_step(
                 client, AgentAction(action_type="move", params={"direction": d}, repeat_ticks=ticks),
                 self.journal, run_id=self.run_id, episode=episode, day=day, scope=scope,

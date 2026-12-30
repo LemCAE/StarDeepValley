@@ -238,11 +238,7 @@ public sealed class StateExtractor
                     refill.Add(new[] {x,y});
                 if (loc.isTileFishable(x, y))
                     fishable.Add(new[] { x, y });
-                bool passable = !loc.IsTileBlockedBy(
-                    tileVec,
-                    CollisionMask.All,
-                    CollisionMask.Characters | CollisionMask.Farmers
-                );
+                bool passable = IsWalkableTile(loc, x, y);
                 bool diggable = passable
                     && loc.doesTileHaveProperty(x, y, "Diggable", "Back") != null
                     && !loc.terrainFeatures.ContainsKey(tileVec);
@@ -738,11 +734,7 @@ public sealed class StateExtractor
             int rowOff = y * mapW;
             for (int x = 0; x < mapW; x++)
             {
-                bool passable = !loc.IsTileBlockedBy(
-                    new Vector2(x, y),
-                    CollisionMask.All,
-                    CollisionMask.Characters | CollisionMask.Farmers
-                );
+                bool passable = IsWalkableTile(loc, x, y);
                 bits[rowOff + x] = passable ? '1' : '0';
             }
         }
@@ -778,6 +770,22 @@ public sealed class StateExtractor
             ["warps"] = warps,
             ["doors"] = doors,
         };
+    }
+
+    private static bool IsWalkableTile(GameLocation loc, int x, int y)
+    {
+        var tileVec = new Vector2(x, y);
+        // SDV 1.6 IsTileBlockedBy with CollisionMask.TerrainFeatures blocks Grass and HoeDirt.
+        // Check non-terrain collisions normally, then honor TerrainFeature.isPassable(Game1.player)
+        // so Trees/raised trellis stay blocked while Grass and Parsnip HoeDirt remain walkable.
+        if (loc.IsTileBlockedBy(
+            tileVec,
+            CollisionMask.All & ~CollisionMask.TerrainFeatures,
+            CollisionMask.Characters | CollisionMask.Farmers))
+            return false;
+        if (loc.terrainFeatures.TryGetValue(tileVec, out var tf) && tf != null && !tf.isPassable(Game1.player))
+            return false;
+        return true;
     }
 
     private static T? ReadField<T>(object target, string fieldName)

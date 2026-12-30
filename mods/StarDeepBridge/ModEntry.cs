@@ -73,11 +73,12 @@ public sealed class ModEntry : Mod
     private void OnUpdateTicking(object? sender, UpdateTickingEventArgs e)
     {
         _server.DrainMainThreadQueue();
-        _actionExecutor.TickInputs();
+        _actionExecutor.OnTickBegin();
     }
 
     private void OnUpdateTicked(object? sender, UpdateTickedEventArgs e)
     {
+        _actionExecutor.OnTickEnd();
         if (!_runMode.HarmonyApplied && !_runMode.Paused)
             _runMode.OnLogicTick();
     }
@@ -251,7 +252,8 @@ public sealed class ModEntry : Mod
         var stepRes = _runMode.StepUntilEvent(
             maxTicks,
             CheckStop,
-            beforeEachTick: () => _actionExecutor.TickInputs(),
+            beforeEachTick: () => _actionExecutor.OnTickBegin(),
+            afterEachTick: () => _actionExecutor.OnTickEnd(),
             suppressDraw: suppressDraw
         );
         if (includeState)

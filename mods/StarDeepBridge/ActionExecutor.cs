@@ -30,6 +30,8 @@ public sealed class ActionExecutor
     private int _moveDir = -1; // -1=none, 0=up, 1=right, 2=down, 3=left
     private readonly List<int> _moveDirs = new(2);
     private int _actionTicksRemaining = 0;
+    private bool _wasMoving = false;
+    private bool _haltedByEnd = false;
 
     public void SetHoldReel(bool hold)
     {
@@ -46,26 +48,20 @@ public sealed class ActionExecutor
     public bool IsHoldingReel => _holdingReel;
     public bool IsVirtualReelActive => _virtualReelActive;
     public bool IsHoldingCast => _holdingCast || _castPulseTicks > 0;
+    public bool IsMoving => _actionTicksRemaining > 0 && (_moveDirs.Count > 0 || _moveDir >= 0);
 
-    public void TickInputs()
+    /// <summary>
+    /// Exact UpdateControlInput-slot move input: holds directional input for `repeat_ticks`
+    /// native Game1 updates (1.000x speed, 5.28 px/tick, 0 lost ticks).
+    /// </summary>
+    public bool ApplyMoveInputForTick()
     {
-        if (Game1.player == null) return;
-        if (_castPulseTicks > 0)
-            _castPulseTicks--;
-
-        // Maintain held fishing button state inside BobberBar via legal flag
-        if (Game1.activeClickableMenu is BobberBar bar)
+        if (Game1.player == null) return false;
+        if (_actionTicksRemaining > 0 && (_moveDirs.Count > 0 || _moveDir >= 0))
         {
-            var buttonPressedField = bar.GetType().GetField("buttonPressed", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
-            buttonPressedField?.SetValue(bar, _holdingReel);
-        }
-
-        if (_actionTicksRemaining > 0)
-        {
-            _actionTicksRemaining--;
-            if ((_moveDirs.Count > 0 || _moveDir >= 0) && Game1.player.CanMove)
+            if (Game1.player.CanMove)
             {
-                Game1.player.Halt();
+                Game1.player.movementDirections.Clear();
                 if (_moveDirs.Count > 0)
                 {
                     Game1.player.facingDirection.Value = _moveDirs[0];
@@ -85,8 +81,7 @@ public sealed class ActionExecutor
                 else
                 {
                     Game1.player.facingDirection.Value = _moveDir;
-                    if (!Game1.player.movementDirections.Contains(_moveDir))
-                        Game1.player.movementDirections.Add(_moveDir);
+                    Game1.player.movementDirections.Add(_moveDir);
                     switch (_moveDir)
                     {
                         case 0: Game1.player.SetMovingUp(true); break;
@@ -95,17 +90,44 @@ public sealed class ActionExecutor
                         case 3: Game1.player.SetMovingLeft(true); break;
                     }
                 }
-                // Advance legal walking movement for this tick (respects collisions via MovePosition)
-                Game1.player.MovePosition(Game1.currentGameTime, Game1.viewport, Game1.currentLocation);
+                _wasMoving = true;
             }
+            _actionTicksRemaining--;
             if (_actionTicksRemaining == 0)
             {
                 _moveDir = -1;
                 _moveDirs.Clear();
-                Game1.player.Halt();
+                _haltedByEnd = true;
             }
+            return true;
         }
+        if (_haltedByEnd || _wasMoving)
+        {
+            _haltedByEnd = false;
+            _wasMoving = false;
+            Game1.player.Halt();
+        }
+        return false;
     }
+
+    public void OnTickBegin()
+    {
+        if (Game1.player == null) return;
+        if (_castPulseTicks > 0)
+            _castPulseTicks--;
+        if (Game1.activeClickableMenu is BobberBar bar)
+        {
+            var buttonPressedField = bar.GetType().GetField("buttonPressed", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            buttonPressedField?.SetValue(bar, _holdingReel);
+        }
+        // Only fall back here when unfocused (UpdateControlInput is skipped by MonoGame/SDV).
+        if (GameRunner.instance != null && !GameRunner.instance.IsActive)
+            ApplyMoveInputForTick();
+    }
+
+    public void OnTickEnd() { }
+
+    public void TickInputs() => OnTickBegin();
 
     public Dictionary<string, object?> Execute(JsonElement payload)
     {
@@ -209,6 +231,14 @@ public sealed class ActionExecutor
                 }
                 if (!Game1.player.CanMove)
                     return Result(actionId, false, level, actionType, 0, "CANNOT_ACT", "Player cannot act right now.");
+                if (Game1.player.CurrentTool is MeleeWeapon weapon)
+                {
+                    var who = Game1.player;
+                    var toolLoc = who.GetToolLocation(ignoreClick: true);
+                    who.lastClick = toolLoc;
+                    weapon.DoFunction(who.currentLocation, (int)toolLoc.X, (int)toolLoc.Y, 1, who);
+                    return Result(actionId, true, level, actionType, repeatTicks, null, $"melee_weapon invoked name={weapon.Name} isScythe={weapon.isScythe()}");
+                }
                 Game1.pressUseToolButton();
                 return Result(actionId, true, level, actionType, repeatTicks, null, "use_tool invoked");
 

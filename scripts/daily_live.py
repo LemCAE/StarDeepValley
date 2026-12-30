@@ -217,11 +217,12 @@ def isolated_session(
             # Also verify Python AgentAction rejects admin names locally before transport
             try:
                 AgentAction(action_type="advance_to_next_day")
-                raise RuntimeError("SECURITY VIOLATION: AgentAction accepted advance_to_next_day!")
-            except Exception as exc:
+            except ValueError as exc:
                 admin_reject_test["agent_action_rejected"] = True
                 admin_reject_test["agent_action_error"] = str(exc)[:120]
             (folder / "admin_lock.json").write_text(json.dumps(admin_reject_test, indent=2), encoding="utf-8")
+            if not admin_reject_test["agent_action_rejected"]:
+                raise RuntimeError("SECURITY VIOLATION: AgentAction accepted advance_to_next_day!")
 
         yield client, hello, admin_reject_test
     finally:
@@ -234,7 +235,7 @@ def isolated_session(
                 while time.monotonic() < wait_save_end:
                     st = client.get_state(ObservationScope.MINIMAL)
                     meta = st.metadata or {}
-                    if "is_saving" in meta and not meta.get("is_saving") and meta.get("save_stage") != "saving":
+                    if meta.get("is_saving") is False and meta.get("save_stage") in ("ready", "title"):
                         save_state_known_idle = True
                         break
                     time.sleep(0.25)
@@ -249,17 +250,13 @@ def isolated_session(
                 except subprocess.TimeoutExpired:
                     proc.kill()
             else:
-                # Graceful terminate request only; NEVER force-kill when save state is unknown/active!
+                # On Windows terminate() also calls TerminateProcess. Leave this instance alone.
                 (folder / "shutdown_warning.json").write_text(
-                    json.dumps({"save_state_known_idle": False, "error": save_check_error, "action": "graceful_terminate_only_no_kill"}, indent=2),
+                    json.dumps({"save_state_known_idle": False, "error": save_check_error,
+                                "action": "left_running", "pid": proc.pid}, indent=2),
                     encoding="utf-8",
                 )
-                proc.terminate()
-                try:
-                    proc.wait(timeout=30)
-                except subprocess.TimeoutExpired:
-                    # Leave explicit marker instead of hard-killing an uncertain write!
-                    pass
+                print(f"WARNING: save state uncertain, left PID {proc.pid} running. See {folder}")
         config["PrivilegedChannelEnabled"] = False
         cfg_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
 

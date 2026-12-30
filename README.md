@@ -2,7 +2,7 @@
 
 以《星露谷物语》（Stardew Valley 1.6.15 / SMAPI 4.5.2）为实验环境的机器学习与分层智能体研究平台。
 
-**研究接手**　先读[当前状态与 Ant 启动指令](docs/research/STATUS.md)，再看[研究路线与审查规则](docs/RESEARCH.md)、[跨日与日常活动协议](docs/research/DAILY.md)和[中长期工作包](docs/research/PROGRAM.md)。
+**当前只推进单人 AI 玩家**　先读[当前状态与 Ant 启动指令](docs/research/STATUS.md)，再看[本地 Qwen 运行方法、教程与里程碑](docs/research/SOLO.md)。[原研究路线与审查规则](docs/RESEARCH.md)、[跨日协议](docs/research/DAILY.md)和[中长期工作包](docs/research/PROGRAM.md)保留供复用。
 
 [目标条件化调度与补水 K09–K12](docs/reports/K09-K12.md) 中，同一网络能根据覆盖或收益目标选择地块、调整顺序和安排补水。已在隔离农场验证首日作业，收益仍为估值。用本地真机记录与权重运行 `python scripts/pond_view.py K11a` 可生成决策回看页。
 
@@ -14,7 +14,7 @@
 
 核心原则：
 - 学习型智能体为核心，规则策略作为知识引导、专家示范与性能基线。
-- 核心系统**完全不依赖 LLM 或外部 API**，本地低成本运行、实验可复现。
+- 单人玩家使用本地 LLM 选任务。原技能、规则与学习实验可以独立运行。默认不调用外部 API。
 - 智能体动作遵循游戏机制；环境管理/重置特权接口与智能体接口严格隔离。
 - 实验存档与个人游戏存档严格隔离。
 
